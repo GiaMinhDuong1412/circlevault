@@ -121,3 +121,6 @@ body.vds a{color:var(--accent)}
 
 @media (max-width:1100px){.vd-insp{display:none}}
 @media (max-width:760px){.vd-rail{flex-basis:60px}.vd-go{width:52px}.vd-go span{display:none}.vd-r{grid-template-columns:40px minmax(0,1fr) minmax(0,1fr)}.vd-st{display:none}}
+/* trang dự án: khung ngoài phải có chiều cao cố định thì các tab (Bối cảnh, Font & đưa vào game…) và bảng câu mới cuộn được */
+.vd-main:has(.vd-proj) #trBox,.vd-proj-wrap{height:100%;min-height:0;display:block}
+.vd-proj{min-height:0}
