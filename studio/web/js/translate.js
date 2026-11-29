@@ -1,4 +1,5 @@
-/* CircleVault – tab "Dịch": dịch truyện tranh (CBZ/ảnh) và chữ trong game sang tiếng Việt. */
+/* Việt Hóa Studio – các màn dịch (chuyển từ tab "Dịch" của CircleVault): Việt hóa game, truyện tranh, truyện chữ, gói VH,
+   dịch nhanh, cài đặt bộ dịch. Khung app (cột mục trái, thanh trạng thái) ở shell.js; trang dự án game theo bản vẽ D (trạm dịch). */
 (() => {
 'use strict';
 const {api, esc, toast} = window.CV;
@@ -33,6 +34,7 @@ async function upload(path, file) {
 
 function engineName(s) {
   if (!s) return '';
+  if (s.engine === 'local') return 'Mô hình trên máy' + (s.local_model ? ` (${s.local_model})` : '');
   return s.engine === 'claude' ? (s.models[s.claude_model] || s.claude_model).split(' – ')[0] : 'Google Dịch (miễn phí)';
 }
 
@@ -42,6 +44,16 @@ async function render() {
   const box = $('#trBox');
   const s = T.settings;
   const cur = SUB_INFO[T.sub];
+  if (window.VHS) {                       // Việt Hóa Studio: menu nằm ở cột trái của app
+    const proj = T.sub === 'vh' && T.gp;
+    box.innerHTML = proj ? '<div id="trSub" class="vd-proj-wrap"></div>'
+      : `<div class="vd-title"><h1>${cur[1]}</h1><p>${cur[2]}</p></div><div id="trSub" class="main"></div>`;
+    box.closest('.vd-main').classList.toggle('vd-full', !!proj);
+    if (!s) { $('#trSub').innerHTML = '<div class="notice box err"><b>Không tải được cài đặt dịch.</b><span>Thử khởi động lại app.</span></div>'; return; }
+    ({comic: T.book ? renderReader : renderBooks, novel: T.novel ? renderNovel : renderNovels, game: renderGame,
+      vh: T.gp ? renderProject : renderGames, vp: renderPatches, quick: renderQuick, settings: renderSettings}[T.sub] || renderGames)();
+    return;
+  }
   box.innerHTML = `
     <div class="tr-layout">
       <nav class="tr-nav box" aria-label="Các mục của tab Dịch">${NAV.map(([g, list]) => `
@@ -81,7 +93,7 @@ async function renderBooks() {
         <label class="btn yellow">CHỌN ẢNH<input type="file" id="trImgs" accept="image/*" multiple hidden></label>
       </div>
       <form class="paste-row" id="trPathForm">
-        <input type="text" id="trPath" placeholder="Hoặc dán đường dẫn truyện trên ổ, ví dụ D:\\CircleVault\\Truyen\\One Piece\\Chuong 001.cbz" aria-label="Đường dẫn truyện trên ổ">
+        <input type="text" id="trPath" placeholder="Hoặc dán đường dẫn truyện trên ổ, ví dụ D:\\Truyen\\One Piece\\Chuong 001.cbz" aria-label="Đường dẫn truyện trên ổ">
         <button class="btn plain" type="submit">MỞ</button>
       </form>
       <p class="hint" id="trUpMsg">Hợp với truyện tiếng Anh tải từ MangaDex, ảnh chụp manga/manhwa/webtoon. Chữ viết tay, chữ nghiêng nhiều hoặc chữ dọc tiếng Nhật đọc kém hơn.</p>
@@ -613,7 +625,7 @@ async function loadChapter() {
 function renderGame() {
   const el = $('#trSub');
   el.innerHTML = `
-    ${desk && desk.openScreenTranslate ? '' : `<div class="notice box warn"><b>Khung dịch màn hình chỉ có trong app CircleVault trên Windows</b>
+    ${desk && desk.openScreenTranslate ? '' : `<div class="notice box warn"><b>Khung dịch màn hình chỉ có trong app Việt Hóa Studio trên Windows</b>
       <span>Trên trình duyệt bạn vẫn thử được bằng ảnh chụp màn hình ở khung bên phải.</span></div>`}
     <div class="cols2">
       <div class="box pcard">
@@ -699,7 +711,7 @@ function renderSettings() {
   const el = $('#trSub');
   el.innerHTML = `
     <form id="trSet" class="main">
-      <div class="cols2">
+      <div class="cols3">
         <label class="box pcard tr-engine${s.engine === 'google' ? ' on' : ''}">
           <span class="row-between"><h3>Google Dịch</h3><input type="radio" name="engine" value="google" ${s.engine === 'google' ? 'checked' : ''}></span>
           <span class="badge" style="background:var(--green)">Miễn phí</span>
@@ -710,13 +722,39 @@ function renderSettings() {
           <span class="badge" style="background:var(--yellow)">Cần API key · trả theo lượt dùng</span>
           <span>Dịch cả trang một lúc theo ngữ cảnh: xưng hô tự nhiên, giữ giọng nhân vật, tự sửa chữ nhận diện sai. Gửi kèm ảnh trang để AI nhìn ai đang nói.</span>
         </label>
+        <label class="box pcard tr-engine${s.engine === 'local' ? ' on' : ''}">
+          <span class="row-between"><h3>Mô hình trên máy</h3><input type="radio" name="engine" value="local" ${s.engine === 'local' ? 'checked' : ''}></span>
+          <span class="badge" style="background:var(--cyan)">Miễn phí · không cần mạng</span>
+          <span>Chạy AI ngay trên máy qua LM Studio (hoặc Ollama). Dịch theo ngữ cảnh như Claude nhưng chậm hơn, cần card đồ họa 8 GB trở lên.</span>
+        </label>
+      </div>
+
+      <div class="box pcard" id="trLocal" ${s.engine === 'local' ? '' : 'hidden'}>
+        <h3>Cài đặt mô hình trên máy</h3>
+        <label class="field">Địa chỉ máy chủ
+          <input id="trLUrl" value="${esc(s.local_url || '')}" placeholder="http://127.0.0.1:1234/v1">
+          <small>LM Studio: <code>http://127.0.0.1:1234/v1</code> · Ollama: <code>http://127.0.0.1:11434/v1</code></small>
+        </label>
+        <div class="field">Mô hình
+          <span class="paste-row"><select id="trLModel"><option value="">Tự dùng mô hình đang nạp</option>${s.local_model ? `<option value="${esc(s.local_model)}" selected>${esc(s.local_model)}</option>` : ''}</select>
+          <button class="btn sm" type="button" id="trLTest">Kiểm tra kết nối</button></span>
+        </div>
+        <details class="tr-help"><summary>Cách cài LM Studio</summary>
+          <ol class="steps">
+            <li>Tải LM Studio ở <b>lmstudio.ai</b> rồi cài.</li>
+            <li>Tab tìm kiếm: tải một mô hình dịch, ví dụ <b>translategemma</b> (card 8 GB: bản 4B; card 12 GB trở lên: bản 12B) hoặc <b>Qwen</b>.</li>
+            <li>Tab <b>Developer</b> → nạp mô hình → bật <b>Start Server</b>.</li>
+            <li>Quay lại đây bấm <b>Kiểm tra kết nối</b>, chọn mô hình, Lưu.</li>
+          </ol>
+          <p class="hint">Mô hình nhỏ dịch kém hơn Claude; nên dịch thử vài trăm câu rồi xem lại trước khi dịch cả game.</p>
+        </details>
       </div>
 
       <div class="box pcard" id="trClaude" ${s.engine === 'claude' ? '' : 'hidden'}>
         <h3>Cài đặt Claude AI</h3>
         <label class="field">API key
           <input type="password" id="trKey" autocomplete="off" placeholder="${s.has_key ? `Đã lưu khóa …${esc(s.key_tail)} – để trống nếu không đổi` : 'sk-ant-…'}">
-          <small>Lưu trên máy bạn (thư mục dữ liệu CircleVault), chỉ gửi tới máy chủ của Anthropic khi dịch.</small>
+          <small>Lưu trên máy bạn (thư mục dữ liệu Việt Hóa Studio), chỉ gửi tới máy chủ của Anthropic khi dịch.</small>
         </label>
         ${s.has_key ? '<div><button class="btn sm plain" type="button" id="trDelKey">Xóa khóa đã lưu</button></div>' : ''}
         <label class="field">Mô hình
@@ -744,7 +782,7 @@ function renderSettings() {
           <textarea id="trGloss" rows="5" placeholder="Mỗi dòng: chữ gốc = chữ dịch&#10;Straw Hat = Mũ Rơm&#10;Devil Fruit = Trái Ác Quỷ">${esc(s.glossary)}</textarea>
           <small>App luôn dùng đúng các cách dịch này.</small>
         </label>
-        <label class="field">Yêu cầu thêm cho AI (chỉ Claude)
+        <label class="field">Yêu cầu thêm cho AI (Claude / mô hình trên máy)
           <textarea id="trStyle" rows="2" placeholder="Ví dụ: truyện kiếm hiệp, xưng ta – ngươi; giữ nguyên tiếng lóng tiếng Anh">${esc(s.style)}</textarea>
         </label>
         <label class="field">Phông chữ khi xuất CBZ
@@ -758,7 +796,16 @@ function renderSettings() {
   form.querySelectorAll('[name=engine]').forEach(r => r.addEventListener('change', () => {
     form.querySelectorAll('.tr-engine').forEach(c => c.classList.toggle('on', $('input', c).checked));
     $('#trClaude').hidden = form.querySelector('[name=engine]:checked').value !== 'claude';
+    $('#trLocal').hidden = form.querySelector('[name=engine]:checked').value !== 'local';
   }));
+  $('#trLTest').addEventListener('click', async () => {
+    try {
+      const r = await api('/api/translate/local/models?url=' + encodeURIComponent($('#trLUrl').value.trim()));
+      const cur = $('#trLModel').value;
+      $('#trLModel').innerHTML = '<option value="">Tự dùng mô hình đang nạp</option>' + r.models.map(m => `<option value="${esc(m)}" ${m === cur ? 'selected' : ''}>${esc(m)}</option>`).join('');
+      toast(r.models.length ? `Kết nối được – ${r.models.length} mô hình.` : 'Kết nối được nhưng chưa nạp mô hình nào.', r.models.length ? 'ok' : 'err');
+    } catch (err) { toast(err.message, 'err'); }
+  });
   if ($('#trDelKey')) $('#trDelKey').addEventListener('click', async () => {
     if (!confirm('Xóa API key đã lưu?')) return;
     try { await api('/api/translate/settings', {method: 'PUT', body: {claude_key: ''}}); toast('Đã xóa khóa.'); render(); } catch (err) { toast(err.message, 'err'); }
@@ -766,7 +813,8 @@ function renderSettings() {
   form.addEventListener('submit', async e => {
     e.preventDefault();
     const body = {engine: form.querySelector('[name=engine]:checked').value, claude_model: $('#trModel').value, send_image: $('#trImg').checked,
-      source: $('#trSrc').value, glossary: $('#trGloss').value, style: $('#trStyle').value, font: $('#trFont').value};
+      source: $('#trSrc').value, glossary: $('#trGloss').value, style: $('#trStyle').value, font: $('#trFont').value,
+      local_url: $('#trLUrl').value.trim(), local_model: $('#trLModel').value};
     const key = $('#trKey').value.trim();
     if (key) body.claude_key = key;
     if (body.engine === 'claude' && !key && !s.has_key) { toast('Nhập API key của Claude trước (hoặc chọn Google Dịch).', 'err'); return; }
@@ -916,7 +964,7 @@ function extraCards(r, none) {
   if (r.unity) h += `<div class="box pcard vh-extra">
       <h3>${none ? 'Không thấy chữ trong file? ' : 'Còn câu chưa dịch khi chơi? '}Dịch khi chơi bằng XUnity.AutoTranslator</h3>
       <p class="hint">Cách cộng đồng hay dùng nhất cho game Unity: app cài <b>BepInEx</b> + <b>XUnity.AutoTranslator</b> (mã nguồn mở, tải từ GitHub) vào thư mục game.
-        Khi chơi, câu nào hiện trên màn hình cũng được gửi về CircleVault: dịch ngay (Google) và lưu vào dự án để bạn sửa hoặc gửi Claude chat dịch lại cho hay;
+        Khi chơi, câu nào hiện trên màn hình cũng được gửi về Việt Hóa Studio: dịch ngay (Google) và lưu vào dự án để bạn sửa hoặc gửi Claude chat dịch lại cho hay;
         bấm Áp dụng là game dùng bản dịch mới. Gỡ sạch được bất cứ lúc nào. Không dùng cho game online có chống gian lận.</p>
       <div class="btn-row"><button class="btn green" type="button" id="xuSetup">CÀI XUNITY &amp; TẠO DỰ ÁN “DỊCH KHI CHƠI”</button></div>
     </div>`;
@@ -1308,43 +1356,63 @@ async function copyText(text) {
 }
 
 async function renderProject() {
-  FN.st = null; FN.pick = null;
+  FN.st = null; FN.pick = null; T.sel = null;
   const el = $('#trSub');
   el.innerHTML = '<div class="loading"><span class="spin"></span>Đang mở…</div>';
   let g;
   try { g = await api(`/api/translate/games/${T.gp}?limit=1`); } catch (e) { T.gp = null; toast(e.message, 'err'); return render(); }
   const unity = g.engine === 'unity', files = g.engine === 'files', xu = g.engine === 'xunity', ue = g.engine === 'unreal';
   const rpg = !['renpy', 'unity', 'files', 'xunity', 'unreal'].includes(g.engine);
-  el.innerHTML = `
-    <div class="box tr-bar">
-      <button class="btn sm plain" type="button" id="vhBack">← Danh sách game</button>
-      <b class="tr-name">${esc(g.name)}</b>
-      <span class="badge" style="background:var(--violet)">${esc(g.engine_name)}</span>
-      <span class="hint" id="vhStat"></span>
-    </div>
+  T.ptab = T.ptab || 'rows';
+  const TABS = [['rows', 'Bảng dịch'], ['setup', 'Bối cảnh & cách dịch'], ['inject', 'Font & đưa vào game'], ['find', 'Tìm / lọc chữ']];
+  el.innerHTML = `<div class="vd-proj">
+    <header class="vd-head">
+      <button class="vd-back" type="button" id="vhBack" aria-label="Về danh sách game" title="Danh sách game">←</button>
+      <div class="vd-titles"><div class="vd-meta" id="vdMeta"></div><h1>${esc(g.name)}</h1></div>
+      <div class="vd-steps" id="vdSteps" aria-label="Tiến độ các bước"></div>
+      <div class="vd-acts" id="vhActs"></div>
+    </header>
+    <nav class="vd-tabs" role="tablist" aria-label="Phần của dự án">${TABS.map(([k, n]) =>
+      `<button type="button" role="tab" data-ptab="${k}" aria-selected="${T.ptab === k}">${n}</button>`).join('')}</nav>
     <div id="vhHead"></div>
-    <div class="box pcard vh-brief">
-      <div class="row-between"><h3>Bối cảnh game cho Claude</h3>
-        <div class="btn-row"><button class="btn sm yellow" type="button" id="vhAuto">Để Claude tìm hiểu game</button></div></div>
-      <p class="hint">Claude dịch theo đúng thứ tự trong game và đọc kèm bối cảnh này mỗi lượt: thể loại, giọng văn, nhân vật, cách xưng hô. Bấm nút vàng để Claude đọc mẫu chữ của game rồi tự viết (vài cent), sau đó sửa lại nếu cần.</p>
-      <div class="cols2">
-        <label class="field">Bối cảnh
-          <textarea id="vhBrief" rows="7" placeholder="Ví dụ:&#10;- Game quản lý nhà hàng vũ trụ, giọng hài hước.&#10;- Mira (nữ, phục vụ) gọi người chơi là &quot;sếp&quot;, xưng &quot;em&quot;.&#10;- Chữ giao diện dịch ngắn gọn.">${esc(g.brief || '')}</textarea></label>
-        <label class="field">Thuật ngữ riêng của game
-          <textarea id="vhGloss" rows="7" placeholder="Mỗi dòng: chữ gốc = chữ dịch&#10;Space Credits = Tín dụng vũ trụ&#10;Mira = Mira">${esc(g.glossary || '')}</textarea></label>
+    <section class="vd-pane" data-pane="rows" ${T.ptab === 'rows' ? '' : 'hidden'}>
+      <div class="vd-filter">
+        ${[['all', 'Tất cả'], ['todo', 'Chưa dịch'], ['bad', 'Mất mã'], ['edited', 'Đã sửa tay'], ['skip', 'Không dịch']]
+          .map(([k, n]) => `<button type="button" class="vd-chip${T.gq.filter === k ? ' on' : ''}" data-f="${k}">${n}</button>`).join('')}
+        <input type="search" id="vhQ" placeholder="Tìm trong câu gốc hoặc bản dịch…" value="${esc(T.gq.q)}" aria-label="Tìm câu">
+        <span class="hint" id="vhStat"></span>
       </div>
-    </div>
-    <div class="box pcard vh-claude" id="vhClaude"></div>
+      <div class="vd-work">
+        <div class="vd-list" id="vdList"><div id="vhRows"></div><div class="vd-pager" id="vhPager"></div></div>
+        <aside class="vd-insp" id="vdInsp" aria-label="Câu đang chọn"><p class="hint">Bấm vào một câu để xem trước, ngữ cảnh, mã game và gợi ý.</p></aside>
+      </div>
+      <div class="vd-qa" id="vdQa" aria-label="Vấn đề"></div>
+    </section>
+    <section class="vd-pane scroll" data-pane="setup" ${T.ptab === 'setup' ? '' : 'hidden'}>
+      <div class="box pcard vh-brief">
+        <div class="row-between"><h3>Bối cảnh game cho AI</h3>
+          <div class="btn-row"><button class="btn sm yellow" type="button" id="vhAuto">Để AI tìm hiểu game</button></div></div>
+        <p class="hint">AI (Claude hoặc mô hình trên máy) dịch theo đúng thứ tự trong game và đọc kèm bối cảnh này mỗi lượt: thể loại, giọng văn, nhân vật, cách xưng hô. Bấm nút vàng để AI đọc mẫu chữ của game rồi tự viết, sau đó sửa lại nếu cần.</p>
+        <div class="cols2">
+          <label class="field">Bối cảnh
+            <textarea id="vhBrief" rows="7" placeholder="Ví dụ:&#10;- Game hành động u tối, giọng trang trọng.&#10;- Mira (nữ, thương nhân) gọi người chơi là &quot;lữ khách&quot;, xưng &quot;ta&quot;.&#10;- Chữ giao diện dịch ngắn gọn.">${esc(g.brief || '')}</textarea></label>
+          <label class="field">Thuật ngữ riêng của game
+            <textarea id="vhGloss" rows="7" placeholder="Mỗi dòng: chữ gốc = chữ dịch&#10;Bonfire = Lửa trại&#10;Flask = Bình máu">${esc(g.glossary || '')}</textarea></label>
+        </div>
+      </div>
+      <div class="box pcard vh-claude" id="vhClaude"></div>
+    </section>
+    <section class="vd-pane scroll" data-pane="inject" ${T.ptab === 'inject' ? '' : 'hidden'}>
     ${xu ? `<div class="box pcard vh-xu"><div class="row-between"><h3>Dịch khi chơi (XUnity.AutoTranslator)</h3>
         <span class="badge" style="background:${g.xunity && g.xunity.installed ? 'var(--green)' : 'var(--red)'}">${g.xunity && g.xunity.installed ? 'Đã cài vào game' : 'Chưa cài'}</span></div>
-      <ol class="steps"><li>Giữ CircleVault đang mở, rồi mở game và chơi bình thường (lần đầu BepInEx mất vài giây để khởi động).</li>
+      <ol class="steps"><li>Giữ Việt Hóa Studio đang mở, rồi mở game và chơi bình thường (lần đầu BepInEx mất vài giây để khởi động).</li>
         <li>Câu nào hiện trên màn hình sẽ được dịch ngay bằng Google và hiện ở danh sách bên dưới${g.seen_at ? ` (câu mới nhất lúc ${new Date(g.seen_at * 1000).toLocaleTimeString('vi')})` : ''}.</li>
         <li>Muốn dịch hay hơn: dùng <b>Dịch bằng Claude chat</b> ở dưới hoặc sửa tay, rồi bấm <b>Áp dụng vào game</b> – game dùng bản mới ngay lần mở sau.</li></ol>
       <p class="hint">${g.xunity && g.xunity.il2cpp ? 'Game IL2CPP (BepInEx 6).' : 'Game Mono (BepInEx 5).'} Phím trong game: Alt+0 mở bảng của XUnity, Alt+T bật/tắt bản dịch.</p>
       <div class="btn-row"><button class="btn sm green" type="button" id="xuInstall">${g.xunity && g.xunity.installed ? 'Cài lại / cập nhật' : 'Cài vào game'}</button>
         <button class="btn sm plain" type="button" id="xuRemove">Gỡ BepInEx + XUnity khỏi game</button>
         <button class="btn sm yellow" type="button" data-vhcheck>Kiểm tra sau khi chơi</button></div><div class="vh-check" id="vhCheck"></div></div>` : ''}
-    ${ue ? `<div class="box pcard"><h3>Khi áp dụng</h3><p class="hint">App tạo file mod <code>Content/Paks/~mods/zz_CircleVault_VI_P.pak</code> chứa bảng chữ đã dịch (không sửa file .pak gốc). Trong game chọn ngôn ngữ gốc (thường là English). Chữ hiện ô vuông là phông của game thiếu dấu tiếng Việt. Game kiểm tra chữ ký pak (có file .sig) có thể không nhận mod. Khôi phục bản gốc = xóa file mod.</p></div>` : ''}
+    ${ue ? `<div class="box pcard"><h3>Khi áp dụng</h3><p class="hint">App tạo file mod <code>Content/Paks/~mods/zz_CircleVault_VI_P.pak</code> chứa bảng chữ đã dịch (không sửa file .pak gốc). Trong game chọn ngôn ngữ gốc (thường là English). Chữ hiện ô vuông là phông của game thiếu dấu tiếng Việt. Game có file chữ ký .sig thì app tự kèm .sig cho mod. Chữ nằm trong bảng StringTable (.uasset) cũng được dịch vào cùng file mod. Khôi phục bản gốc = xóa file mod.</p></div>` : ''}
     ${g.method && !xu ? methodBox(g) : ''}
     ${unity && g.method !== 'xunity' ? `<div class="box pcard"><h3>Khi áp dụng</h3><p class="hint">Tiếng Việt được ghi thay chỗ tiếng Anh trong bảng chữ của game (chọn English trong cài đặt ngôn ngữ của game). Chữ hiện ô vuông nghĩa là phông của game thiếu dấu tiếng Việt. Steam cập nhật game thì bấm Áp dụng lại.</p></div>` : ''}
     ${files && g.method !== 'xunity' ? `<div class="box pcard"><h3>Khi áp dụng</h3><p class="hint">Tiếng Việt được ghi thay chỗ chữ gốc trong ${g.sources.length} file (${esc(g.sources.slice(0, 3).map(x => x.label).join(', '))}${g.sources.length > 3 ? '…' : ''}), bản gốc sao lưu trong <code>CircleVault-ban-goc</code>. Trong game chọn ngôn ngữ gốc (thường là English). Chữ hiện ô vuông là do phông của game thiếu dấu tiếng Việt.</p></div>` : ''}
@@ -1357,30 +1425,30 @@ async function renderProject() {
         <label class="field">Khi có ảnh mặt nhân vật<input type="number" id="vhWF" min="20" max="120" value="${g.opts.width_face || 40}"></label>
         <small class="hint">Chữ tràn khung thoại thì giảm số này rồi Áp dụng lại. Câu dài hơn 4 dòng tự tách sang khung thoại mới.</small></div>` : ''}
     </div>
-    <div class="box pcard vh-font" id="vhFontBox" ${g.method === 'xunity' && !xu ? 'hidden' : ''}></div>
-    <div class="box pcard vh-review" id="vhReview"></div>
-    <div class="box pcard vh-find" id="vhFind"></div>
-    <div class="box pcard">
-      <div class="vh-tools">
-        <div class="tr-seg" role="group" aria-label="Lọc">${[['all', 'Tất cả'], ['todo', 'Chưa dịch'], ['bad', 'Cần xem lại'], ['edited', 'Đã sửa tay'], ['skip', 'Không dịch']]
-          .map(([k, n]) => `<button type="button" class="chip${T.gq.filter === k ? ' on' : ''}" data-f="${k}">${n}</button>`).join('')}</div>
-        <input type="search" id="vhQ" placeholder="Tìm câu…" value="${esc(T.gq.q)}" aria-label="Tìm câu">
-      </div>
-      <p class="hint">Sửa trực tiếp ở cột Tiếng Việt, rời ô là tự lưu. Giữ nguyên các mã như <code>[name]</code>, <code>{b}</code>, <code>\\C[2]</code>, <code>%1</code>. "Cần xem lại" là câu máy dịch làm mất mã: app tạm giữ câu gốc cho đến khi bạn sửa. Nút <b>⊘</b> = không dịch câu đó (mã, tên file… lẫn vào); câu "Không dịch" giữ nguyên chữ gốc khi áp dụng.</p>
-      <div id="vhRows"></div>
-      <div class="row-between" id="vhPager"></div>
-    </div>`;
+      <div class="box pcard vh-font" id="vhFontBox" ${g.method === 'xunity' && !xu ? 'hidden' : ''}></div>
+    </section>
+    <section class="vd-pane scroll" data-pane="find" ${T.ptab === 'find' ? '' : 'hidden'}>
+      <div class="box pcard vh-review" id="vhReview"></div>
+      <div class="box pcard vh-find" id="vhFind"></div>
+    </section>
+  </div>`;
+  $('#vhActs').addEventListener('click', e => gameAct(e, g.id));
+  el.querySelectorAll('[data-ptab]').forEach(b => b.addEventListener('click', () => {
+    T.ptab = b.dataset.ptab;
+    el.querySelectorAll('[data-ptab]').forEach(x => x.setAttribute('aria-selected', String(x === b)));
+    el.querySelectorAll('[data-pane]').forEach(x => { x.hidden = x.dataset.pane !== T.ptab; });
+  }));
   $('#vhBack').addEventListener('click', () => { T.gp = null; render(); });
   ['vhBrief', 'vhGloss'].forEach(id => $('#' + id).addEventListener('change', e => api(`/api/translate/games/${T.gp}`, {method: 'PATCH',
     body: id === 'vhBrief' ? {brief: e.target.value} : {glossary: e.target.value}}).then(() => toast('Đã lưu. Câu dịch sau sẽ theo bối cảnh mới.')).catch(err => toast(err.message, 'err'))));
   $('#vhAuto').addEventListener('click', async e => {
-    const b = e.currentTarget; b.disabled = true; b.textContent = 'Claude đang đọc game…';
+    const b = e.currentTarget; b.disabled = true; b.textContent = 'AI đang đọc game…';
     try {
       const r = await api(`/api/translate/games/${T.gp}/brief`, {method: 'POST'});
       $('#vhBrief').value = r.brief; $('#vhGloss').value = r.glossary;
-      toast('Claude đã viết bối cảnh game. Xem lại rồi bấm Dịch.');
+      toast('AI đã viết bối cảnh game. Xem lại rồi bấm Dịch.');
     } catch (err) { toast(err.message, 'err'); }
-    finally { b.disabled = false; b.textContent = 'Để Claude tìm hiểu game'; }
+    finally { b.disabled = false; b.textContent = 'Để AI tìm hiểu game'; }
   });
   $('#xuInstall')?.addEventListener('click', async e => {
     const b = e.currentTarget; b.disabled = true; b.textContent = 'Đang tải từ GitHub…';
@@ -1401,6 +1469,7 @@ async function renderProject() {
     el.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('on', x === c)); loadRows(); }));
   let qt = 0;
   $('#vhQ').addEventListener('input', e => { clearTimeout(qt); qt = setTimeout(() => { T.gq.q = e.target.value; T.gq.offset = 0; loadRows(); }, 300); });
+  $('#vdList').addEventListener('keydown', rowKeys);
   paintHead(g);
   paintClaude();
   loadFonts(true);
@@ -1422,7 +1491,7 @@ function methodBox(g) {
     <div class="vh-mlist">
       <label class="vh-m${xm ? ' on' : ''}"><input type="radio" name="vhMethod" value="xunity" ${xm ? 'checked' : ''}>
         <span><b>An toàn – qua XUnity.AutoTranslator</b> <small class="badge" style="background:var(--green)">khuyên dùng</small><br>
-        <small>Cách các nhóm Việt hóa game Unity hay dùng: <b>không sửa file dữ liệu của game</b>. App cài BepInEx + XUnity vào thư mục game và ghi toàn bộ bản dịch vào file riêng; chữ có dấu lấy từ font Arial của Windows nên không lỗi ô vuông. Steam cập nhật game cũng không hỏng. Câu mới gặp khi chơi được dịch luôn nếu CircleVault đang mở.</small></span></label>
+        <small>Cách các nhóm Việt hóa game Unity hay dùng: <b>không sửa file dữ liệu của game</b>. App cài BepInEx + XUnity vào thư mục game và ghi toàn bộ bản dịch vào file riêng; chữ có dấu lấy từ font Arial của Windows nên không lỗi ô vuông. Steam cập nhật game cũng không hỏng. Câu mới gặp khi chơi được dịch luôn nếu Việt Hóa Studio đang mở.</small></span></label>
       <label class="vh-m${!xm ? ' on' : ''}"><input type="radio" name="vhMethod" value="files" ${!xm ? 'checked' : ''}>
         <span><b>Sửa thẳng file game</b> <small class="badge" style="background:var(--yellow)">nâng cao</small><br>
         <small>Ghi tiếng Việt đè lên bảng chữ / file .assets / font của game. Không cần mod nhưng dễ làm game đứng ở màn hình tải hoặc lỗi chữ; chỉ dùng khi cách XUnity không chạy (game có chống gian lận, BepInEx chưa hỗ trợ).</small></span></label>
@@ -1460,27 +1529,46 @@ function bindMethod(g) {
 
 function paintHead(g) {
   const working = g.running || g.status === 'queued';
-  $('#vhStat').textContent = `${g.done.toLocaleString('vi-VN')}/${g.total.toLocaleString('vi-VN')} câu đã dịch` + (working ? ' · đang dịch…' : '');
-  const s = T.settings;
-  $('#vhHead').innerHTML = `${g.error ? `<div class="notice box err"><b>Dịch bị dừng</b><span>${esc(g.error)}${/Google/.test(g.error) ? ' Hoặc dùng <b>Dịch bằng Claude chat</b> bên dưới (không cần API key).' : ''}</span></div>` : ''}
-    ${g.note ? `<div class="notice box"><b>Đang chờ</b><span>${esc(g.note)}</span></div>` : ''}
-    <div class="box tr-book" data-gid="${g.id}">
-      <div class="tr-book-main">
-        <span class="hint">${g.total.toLocaleString('vi-VN')} câu · ${g.chars.toLocaleString('vi-VN')} ký tự. Ước tính nếu dịch bằng Claude: Opus 5.5 ${usd(g.estimate['claude-opus-5-5'])}, Sonnet 5.5 ${usd(g.estimate['claude-sonnet-5-5'])}, Haiku 5.5 ${usd(g.estimate['claude-haiku-5-5'])}. Bộ dịch đang chọn: <b>${esc(engineName(s))}</b>.</span>
-        ${g.spent && g.spent.usd ? `<span class="hint">Đã tốn thực tế cho game này: <b>${usd(g.spent.usd)}</b> (${g.spent.calls} lượt gọi Claude, ${Math.round((g.spent.in || 0) / 1000).toLocaleString('vi-VN')}K token gửi, ${Math.round((g.spent.out || 0) / 1000).toLocaleString('vi-VN')}K token nhận – tính cả bối cảnh, lọc câu, phần Claude suy nghĩ). Số dư chính xác xem ở Claude Console.</span>` : ''}
-        ${g.warnings && g.warnings.length ? `<span class="hint">Bỏ qua ${g.warnings.length} file không đọc được: ${esc(g.warnings.slice(0, 2).join('; '))}</span>` : ''}
-      </div>
-      <div class="btn-row">
-        ${working ? '<button class="btn sm plain" type="button" data-a="stop">Dừng</button>' : g.done < g.total ? '<button class="btn sm green" type="button" data-a="run">Dịch</button>' : ''}
-        ${T.applying && T.applying[g.id] ? `<button class="btn sm cyan" type="button" disabled>Đang áp dụng…</button>`
-          : `<button class="btn sm cyan" type="button" data-a="apply" ${g.done && !working ? '' : 'disabled'}>Áp dụng vào game</button>`}
-        ${g.applied ? '<button class="btn sm plain" type="button" data-a="restore">Khôi phục bản gốc</button>' : ''}
-      </div></div>`;
+  const n = x => (x || 0).toLocaleString('vi-VN');
+  const pct = g.total ? Math.round(g.done / g.total * 100) : 0;
+  const nsrc = (g.sources || []).length;
+  $('#vdMeta').textContent = `${g.engine_name} · ${n(g.total)} câu${nsrc ? ` · ${nsrc} nguồn chữ` : ''}${g.method === 'xunity' && g.engine !== 'xunity' ? ' · đưa vào game qua XUnity' : ''}`;
+  $('#vhStat').textContent = `${n(g.done)}/${n(g.total)} đã dịch${working ? ' · đang dịch…' : ''}`;
+  // 5 bước: tìm chữ → lọc → dịch → font → đưa vào game
+  const rv = g.review || {};
+  const fs = FN.st && FN.pid === g.id ? FN.st : null;
+  const stuck = fs && fs.scan ? (fs.stuck ? fs.stuck.length : (fs.scan.fonts || []).filter(f => !f.ok && !f.can_replace).length) : null;
+  const xuFont = g.method === 'xunity' || g.engine === 'xunity';
+  const steps = [
+    [g.total ? 'ok' : 'todo', `Tìm chữ · ${n(g.total)} câu`],
+    [rv.state === 'running' ? 'work' : (rv.state === 'done' || g.skipped) ? 'ok' : 'todo', rv.state === 'running' ? 'Lọc · đang chạy' : `Lọc · bỏ ${n(g.skipped)}`, rv.state === 'running' && rv.total ? Math.round(rv.done / rv.total * 100) : 0],
+    [g.status === 'error' ? 'err' : pct >= 100 ? 'ok' : 'work', `Dịch · ${pct}%${working ? ' · đang chạy' : ''}`, pct],
+    [xuFont ? 'ok' : stuck == null ? 'todo' : stuck ? 'err' : 'ok', xuFont ? 'Font · Arial bổ sung' : stuck == null ? 'Font · chưa kiểm tra' : stuck ? `Font · ${stuck} font thiếu dấu` : 'Font · đủ dấu'],
+    [g.applied ? 'ok' : 'todo', g.applied ? 'Trong game · đã đưa vào' : 'Đưa vào game · chưa'],
+  ];
+  $('#vdSteps').innerHTML = steps.map(([c, t, p]) => `<div class="vd-step ${c}" title="${esc(t)}"><i style="${p != null && c === 'work' ? `--p:${p}%` : ''}"></i><span>${esc(t)}</span></div>`).join('');
   const aj = T.applying && T.applying[g.id];
-  if (aj) $('#vhHead').insertAdjacentHTML('beforeend', `<div class="box pcard vh-applying"><b>Đang áp dụng bản dịch vào game…</b>
+  $('#vhActs').innerHTML = `
+    ${working ? '<button class="btn sm plain" type="button" data-a="stop">Dừng dịch</button>' : g.done < g.total ? `<button class="btn sm plain" type="button" data-a="run">Dịch ${n(g.total - g.done)} câu còn lại</button>` : ''}
+    ${g.applied ? '<button class="btn sm plain" type="button" data-a="restore">Khôi phục bản gốc</button>' : ''}
+    ${aj ? '<button class="btn sm yellow" type="button" disabled>Đang đưa vào game…</button>'
+      : `<button class="btn sm yellow" type="button" data-a="apply" ${g.done && !working ? '' : 'disabled'}>Đưa bản dịch vào game</button>`}`;
+  $('#vhHead').innerHTML = `${g.error ? `<div class="notice box err"><b>Dịch bị dừng</b><span>${esc(g.error)}${/Google/.test(g.error) ? ' Đổi sang Claude / mô hình trên máy ở Cài đặt, hoặc dùng “Dịch bằng Claude chat” ở tab Bối cảnh & cách dịch.' : ''}</span></div>` : ''}
+    ${g.note ? `<div class="notice box"><b>Đang chờ</b><span>${esc(g.note)}</span></div>` : ''}
+    ${aj ? `<div class="box pcard vh-applying"><b>Đang đưa bản dịch vào game…</b>
       <div class="vh-prog" role="progressbar" ${aj.total ? `aria-valuenow="${Math.round(aj.done / aj.total * 100)}"` : ''} aria-valuemin="0" aria-valuemax="100"><i style="width:${aj.total ? Math.max(4, Math.round(aj.done / aj.total * 100)) : 100}%"></i></div>
-      <span class="hint">${esc(aj.text || '')}${aj.total ? ` · ${aj.done}/${aj.total}` : ''} – file dữ liệu Unity lớn có thể mất vài chục giây, không cần bấm lại.</span></div>`);
-  $('#vhHead [data-gid]').addEventListener('click', e => gameAct(e, g.id));
+      <span class="hint">${esc(aj.text || '')}${aj.total ? ` · ${aj.done}/${aj.total}` : ''} – file dữ liệu lớn có thể mất vài chục giây, không cần bấm lại.</span></div>` : ''}`;
+  // khung Vấn đề
+  const qa = [];
+  if (g.bad) qa.push(`<button type="button" class="q r" data-qf="bad">${n(g.bad)} câu mất mã game</button>`);
+  if (T.longs) qa.push(`<span class="q y">${T.longs} câu trên trang này dài hơn gốc nhiều (có thể tràn nút)</span>`);
+  if (stuck) qa.push(`<button type="button" class="q r" data-qt="inject">${stuck} font của game thiếu chữ Việt – sửa ở tab Font</button>`);
+  if (g.warnings && g.warnings.length) qa.push(`<span class="q y" title="${esc(g.warnings.slice(0, 4).join('\n'))}">${g.warnings.length} file không đọc được</span>`);
+  if (g.total && g.done < g.total && !working) qa.push(`<span class="q y">${n(g.total - g.done)} câu chưa dịch</span>`);
+  if (!qa.length) qa.push(`<span class="q g">Không thấy vấn đề${g.applied ? ' · bản dịch đang trong game' : ''}</span>`);
+  $('#vdQa').innerHTML = `<strong>VẤN ĐỀ</strong>${qa.join('')}${g.spent && g.spent.usd ? `<span class="hint" style="margin-left:auto">Đã tốn cho game này: ${usd(g.spent.usd)}</span>` : ''}`;
+  $('#vdQa').querySelectorAll('[data-qf]').forEach(b => b.addEventListener('click', () => { const c = $(`[data-f="${b.dataset.qf}"]`); if (c) c.click(); }));
+  $('#vdQa').querySelectorAll('[data-qt]').forEach(b => b.addEventListener('click', () => { const c = $(`[data-ptab="${b.dataset.qt}"]`); if (c) c.click(); }));
   paintReview(g);
   T.gstate = g;
 }
@@ -1518,6 +1606,18 @@ async function refreshProject() {
   } catch (e) { /* bỏ qua */ }
 }
 
+/* mã game trong câu (biến, thẻ màu, xuống dòng…) – tô màu ở cột gốc, đối chiếu ở khung chi tiết */
+const CODE_RE = /\{[^{}\n]{0,40}\}|<[^<>\n]{1,40}>|\[[^\[\]\n]{1,30}\]|%[-+0-9.]*[sdif]|\\[A-Za-z]+\[\d+\]|\\n/g;
+const hlCodes = t => esc(t).replace(/\{[^{}\n]{0,40}\}|&lt;[^\n]{1,40}?&gt;|\[[^\[\]\n]{1,30}\]|%[-+0-9.]*[sdif]|\\[A-Za-z]+\[\d+\]|\\n/g, m => `<code>${m}</code>`);
+const codesOf = t => (String(t || '').match(CODE_RE) || []);
+function rowState(r) {
+  if (r.skip) return ['skip', 'Bỏ qua'];
+  if (r.bad) return ['bad', 'Mất mã'];
+  if (r.vi == null) return ['todo', 'Chưa'];
+  if (r.edited) return ['ed', 'Đã sửa'];
+  return ['ok', 'Xong'];
+}
+
 async function loadRows() {
   const el = $('#vhRows');
   if (!el) return;
@@ -1525,32 +1625,136 @@ async function loadRows() {
   let d;
   try { d = await api(`/api/translate/games/${T.gp}?offset=${offset}&limit=100&filter=${filter}&q=${encodeURIComponent(q)}`); }
   catch (e) { el.innerHTML = `<div class="notice box err">${esc(e.message)}</div>`; return; }
-  el.innerHTML = d.rows.length ? `<div class="vh-table" role="table">
-    <div class="vh-tr vh-th" role="row"><span role="columnheader">Gốc</span><span role="columnheader">Tiếng Việt</span></div>
-    ${d.rows.map(r => `<div class="vh-tr${r.bad ? ' bad' : ''}${r.skip ? ' skip' : ''}" role="row">
-      <div class="vh-src" role="cell"><span class="vh-meta">${KIND[r.kind] || r.kind}${r.who ? ' · ' + esc(r.who) : ''}${r.ctx ? ' · ' + esc(r.ctx) : ''}${r.skip ? ' · <b>Không dịch</b>' + (r.why ? ': ' + esc(r.why) : '') : ''}</span>${esc(r.t)}
-        <button class="vh-skip" type="button" data-skip="${r.i}" data-on="${r.skip ? 1 : 0}" title="${r.skip ? 'Đưa lại vào danh sách dịch' : 'Không dịch câu này (mã, tên file… không hiện trong game)'}">${r.skip ? '↺ Dịch' : '⊘'}</button></div>
-      <div role="cell"><textarea rows="${Math.min(6, Math.max(2, Math.ceil((r.vi || r.t).length / 60)))}" data-i="${r.i}" aria-label="Bản dịch" placeholder="Chưa dịch">${esc(r.vi || '')}</textarea></div>
-    </div>`).join('')}</div>` : '<p class="hint">Không có câu nào.</p>';
+  T.rows = Object.fromEntries(d.rows.map(r => [r.i, r]));
+  T.longs = d.rows.filter(r => r.vi && r.t.length < 40 && r.vi.length > r.t.length * 1.6 + 4).length;
+  el.innerHTML = d.rows.length ? `<div role="table" aria-label="Các câu của game">
+    <div class="vd-r vd-rh" role="row"><span role="columnheader">#</span><span role="columnheader">Gốc</span><span role="columnheader">Tiếng Việt</span><span role="columnheader">Trạng thái</span></div>
+    ${d.rows.map(r => { const [c, lbl] = rowState(r); return `<div class="vd-r ${c === 'skip' ? 'skip' : ''}${T.sel === r.i ? ' sel' : ''}" role="row" data-row="${r.i}">
+      <span class="vd-n" role="cell">${r.i + 1}</span>
+      <div class="vd-src" role="cell"><span class="vd-meta2">${KIND[r.kind] || esc(r.kind)}${r.who ? ' · ' + esc(r.who) : ''}</span>${hlCodes(r.t)}</div>
+      <div role="cell"><textarea rows="${Math.min(6, Math.max(1, Math.ceil((r.vi || r.t).length / 52)))}" data-i="${r.i}" aria-label="Bản dịch câu ${r.i + 1}" placeholder="${r.skip ? 'Giữ nguyên chữ gốc' : 'Chưa dịch'}">${esc(r.vi || '')}</textarea></div>
+      <span class="vd-st ${c}" role="cell">${lbl}</span></div>`; }).join('')}</div>`
+    : '<div class="vd-empty">Không có câu nào khớp bộ lọc.</div>';
   el.querySelectorAll('textarea').forEach(ta => {
     ta.dataset.orig = ta.value;
-    ta.addEventListener('blur', async () => {
-      if (ta.value === ta.dataset.orig) return;
-      try { await api(`/api/translate/games/${T.gp}/items`, {method: 'PUT', body: [{i: +ta.dataset.i, vi: ta.value}]}); ta.dataset.orig = ta.value; ta.closest('.vh-tr').classList.remove('bad'); }
-      catch (err) { toast(err.message, 'err'); }
-    });
+    ta.addEventListener('focus', () => selectRow(+ta.dataset.i));
+    ta.addEventListener('blur', () => saveRow(ta));
   });
-  el.querySelectorAll('[data-skip]').forEach(b => b.addEventListener('click', async () => {
+  el.querySelectorAll('[data-row]').forEach(row => row.addEventListener('click', e => { if (!e.target.closest('textarea')) selectRow(+row.dataset.row, true); }));
+  const pages = Math.ceil(d.matched / 100), cur = Math.floor(offset / 100) + 1;
+  $('#vhPager').innerHTML = pages > 1 ? `<span>${d.matched.toLocaleString('vi-VN')} câu · trang ${cur}/${pages}</span>
+    <div class="btn-row"><button class="btn sm plain" type="button" data-p="-1" ${cur === 1 ? 'disabled' : ''}>← Trước</button>
+    <button class="btn sm plain" type="button" data-p="1" ${cur === pages ? 'disabled' : ''}>Sau →</button></div>` : `<span>${d.matched.toLocaleString('vi-VN')} câu</span>`;
+  $('#vhPager').querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', () => { T.gq.offset = Math.max(0, offset + (+b.dataset.p) * 100); loadRows(); $('#vdList').scrollTop = 0; }));
+  if (T.gstate) paintHead({...T.gstate, ...d, estimate: T.gstate.estimate});
+  if (T.sel != null && T.rows[T.sel]) paintInsp(T.rows[T.sel]);
+  else if (d.rows.length && T.sel == null) selectRow(d.rows[0].i);
+}
+
+async function saveRow(ta) {
+  if (ta.value === ta.dataset.orig) return true;
+  const i = +ta.dataset.i;
+  try {
+    await api(`/api/translate/games/${T.gp}/items`, {method: 'PUT', body: [{i, vi: ta.value}]});
+    ta.dataset.orig = ta.value;
+    if (T.rows[i]) Object.assign(T.rows[i], {vi: ta.value, edited: true, bad: false});
+    const row = ta.closest('.vd-r'), st = row && row.querySelector('.vd-st');
+    if (st) { st.className = 'vd-st ed'; st.textContent = 'Đã sửa'; }
+    if (T.sel === i) paintInsp(T.rows[i]);
+    return true;
+  } catch (err) { toast(err.message, 'err'); return false; }
+}
+
+function selectRow(i, focus) {
+  if (!T.rows || !T.rows[i]) return;
+  T.sel = i;
+  document.querySelectorAll('#vhRows .vd-r.sel').forEach(x => x.classList.remove('sel'));
+  const row = document.querySelector(`#vhRows [data-row="${i}"]`);
+  if (row) { row.classList.add('sel'); if (focus) row.querySelector('textarea').focus(); }
+  paintInsp(T.rows[i]);
+}
+
+/* phím tắt trong bảng: Ctrl+Enter lưu + câu sau, Ctrl+↑/↓ đổi câu, Ctrl+G gợi ý */
+function rowKeys(e) {
+  const ta = e.target.closest && e.target.closest('textarea[data-i]');
+  if (!ta || !e.ctrlKey) return;
+  const all = [...document.querySelectorAll('#vhRows textarea[data-i]')], k = all.indexOf(ta);
+  if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); saveRow(ta); const nx = all[k + 1]; if (nx) { nx.focus(); nx.scrollIntoView({block: 'nearest'}); } }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); saveRow(ta); const pv = all[k - 1]; if (pv) { pv.focus(); pv.scrollIntoView({block: 'nearest'}); } }
+  else if (e.key.toLowerCase() === 'g') { e.preventDefault(); suggest(T.sugEngine || T.settings.engine); }
+}
+
+function termsIn(t) {
+  const lines = ((T.gstate && T.gstate.glossary) || '') + '\n' + ((T.settings && T.settings.glossary) || '');
+  const low = t.toLowerCase(), out = [];
+  for (const ln of lines.split('\n')) {
+    const k = ln.indexOf('=');
+    if (k < 1) continue;
+    const a = ln.slice(0, k).trim(), b = ln.slice(k + 1).trim();
+    if (a && low.includes(a.toLowerCase()) && !out.some(x => x[0] === a)) out.push([a, b]);
+  }
+  return out.slice(0, 12);
+}
+
+function paintInsp(r) {
+  const el = $('#vdInsp');
+  if (!el || !r) return;
+  const vi = r.vi || '', show = vi || r.t;
+  const ratio = vi && r.t.length ? vi.length / r.t.length : 0;
+  const src = codesOf(r.t), dst = codesOf(vi);
+  const missing = vi ? src.filter((c, k) => src.indexOf(c) === k && src.filter(x => x === c).length > dst.filter(x => x === c).length) : [];
+  const extra = vi ? dst.filter((c, k) => dst.indexOf(c) === k && !src.includes(c)) : [];
+  const terms = termsIn(r.t);
+  const eng = T.sugEngine || T.settings.engine;
+  el.innerHTML = `
+    <div><h4>Xem trước trong game</h4><div class="vd-prev">${hlCodes(show)}</div>
+      ${!vi ? '<div class="vd-warn">Chưa dịch – đang hiện chữ gốc.</div>' : ratio > 1.6 && r.t.length < 40 ? `<div class="vd-warn">Dài hơn gốc ${Math.round((ratio - 1) * 100)}% – nút / ô chữ có thể tràn.</div>` : ''}</div>
+    <div><h4>Ngữ cảnh</h4>
+      <div>${KIND[r.kind] || esc(r.kind)}${r.who ? ` · người nói: <b>${esc(r.who)}</b>` : ''}</div>
+      ${r.ctx ? `<div class="vd-ctx">${esc(r.ctx)}</div>` : ''}
+      ${r.skip ? `<div class="vd-warn">Không dịch${r.why ? ': ' + esc(r.why) : ''} – giữ nguyên chữ gốc khi đưa vào game.</div>` : ''}</div>
+    ${src.length ? `<div><h4>Mã game (${src.length})</h4><div>${[...new Set(src)].map(c => `<code>${esc(c)}</code>`).join(' ')}</div>
+      ${missing.length ? `<div class="vd-bad">Bản dịch thiếu: ${missing.map(c => `<code>${esc(c)}</code>`).join(' ')} – game có thể lỗi hoặc hiện sai.</div>` : ''}
+      ${extra.length ? `<div class="vd-bad">Bản dịch thừa mã lạ: ${extra.map(c => `<code>${esc(c)}</code>`).join(' ')}</div>` : ''}
+      ${vi && !missing.length && !extra.length ? '<div class="hint">✓ đủ mã</div>' : ''}</div>` : ''}
+    <div><h4>Gợi ý</h4>
+      <div class="vd-sug" role="group" aria-label="Bộ dịch cho gợi ý">${[['claude', 'Claude'], ['local', 'Trên máy'], ['google', 'Google']].map(([k, n]) =>
+        `<button type="button" data-eng="${k}" class="${eng === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+      <div id="vdSug"></div>
+      <div class="btn-row" style="margin-top:8px"><button class="btn sm plain" type="button" id="vdSugGo">Gợi ý bản dịch (Ctrl+G)</button>
+        <button class="btn sm plain" type="button" id="vdKeep">Dùng chữ gốc</button></div></div>
+    ${terms.length ? `<div><h4>Thuật ngữ trong câu</h4><div class="vd-terms">${terms.map(([a, b]) => `${esc(a)} → <b>${esc(b)}</b>`).join('<br>')}</div></div>` : ''}
+    <div><button class="btn sm plain" type="button" id="vdSkip">${r.skip ? '↺ Đưa lại vào danh sách dịch' : '⊘ Không dịch câu này (mã, tên file…)'}</button></div>`;
+  el.querySelectorAll('[data-eng]').forEach(b => b.addEventListener('click', () => { T.sugEngine = b.dataset.eng; paintInsp(r); }));
+  $('#vdSugGo').addEventListener('click', () => suggest(T.sugEngine || T.settings.engine));
+  $('#vdKeep').addEventListener('click', () => setVi(r.i, r.t));
+  $('#vdSkip').addEventListener('click', async () => {
     try {
-      const g = await api(`/api/translate/games/${T.gp}/skip`, {method: 'PUT', body: [{i: +b.dataset.skip, skip: b.dataset.on !== '1'}]});
+      const g = await api(`/api/translate/games/${T.gp}/skip`, {method: 'PUT', body: [{i: r.i, skip: !r.skip}]});
       paintHead({...T.gstate, ...g, estimate: T.gstate.estimate}); loadRows();
     } catch (err) { toast(err.message, 'err'); }
-  }));
-  const pages = Math.ceil(d.matched / 100), cur = Math.floor(offset / 100) + 1;
-  $('#vhPager').innerHTML = pages > 1 ? `<span class="hint">${d.matched.toLocaleString('vi-VN')} câu · trang ${cur}/${pages}</span>
-    <div class="btn-row"><button class="btn sm plain" type="button" data-p="-1" ${cur === 1 ? 'disabled' : ''}>← Trước</button>
-    <button class="btn sm plain" type="button" data-p="1" ${cur === pages ? 'disabled' : ''}>Sau →</button></div>` : `<span class="hint">${d.matched.toLocaleString('vi-VN')} câu</span>`;
-  $('#vhPager').querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', () => { T.gq.offset = Math.max(0, offset + (+b.dataset.p) * 100); loadRows(); $('#vhRows').scrollIntoView({block: 'start'}); }));
+  });
+}
+
+async function setVi(i, text) {
+  const ta = document.querySelector(`#vhRows textarea[data-i="${i}"]`);
+  if (!ta) return;
+  ta.value = text;
+  await saveRow(ta);
+  ta.focus();
+}
+
+async function suggest(engine) {
+  const i = T.sel, box = $('#vdSug');
+  if (i == null || !box) return;
+  box.innerHTML = '<div class="vd-sugbox hint">Đang dịch…</div>';
+  try {
+    const r = await api(`/api/translate/games/${T.gp}/suggest`, {method: 'POST', body: {i, engine}});
+    if (T.sel !== i || !$('#vdSug')) return;
+    $('#vdSug').innerHTML = `<div class="vd-sugbox">${hlCodes(r.vi || '')}</div>${r.bad ? '<div class="vd-bad">Gợi ý này làm mất mã game – sửa lại trước khi dùng.</div>' : ''}
+      <div class="btn-row" style="margin-top:6px"><button class="btn sm yellow" type="button" id="vdUse">Dùng gợi ý này</button></div>`;
+    $('#vdUse').addEventListener('click', () => setVi(i, r.vi || ''));
+  } catch (err) { if ($('#vdSug')) $('#vdSug').innerHTML = `<div class="vd-bad">${esc(err.message)}</div>`; }
 }
 
 // ---------------------------------------------------------------- tìm chữ chưa dịch (New Game, Start…) trong file game
@@ -1716,6 +1920,7 @@ async function loadFonts(autoscan) {
     try { FN.cands = (await api(`/api/translate/games/fontlib/candidates?cat=${st.cat}`)).fonts; } catch (e) { FN.cands = []; }
   }
   paintFonts();
+  if (T.gstate && T.gstate.id === pid && $('#vdSteps')) paintHead(T.gstate);    // bước Font trên thanh tiến độ
 }
 
 function paintFonts() {
@@ -1806,11 +2011,18 @@ function paintFonts() {
 }
 
 window.CV.views.translate = render;
-window.CV.translate = {render, open(kind, id) {   // thanh Tiến trình mở thẳng dự án đang chạy
+window.CV.translate = {render,
+  go(k) {                                   // Việt Hóa Studio: bấm mục ở cột trái
+    if (T.scan && T.scan.timer) clearInterval(T.scan.timer);
+    T.sub = k; T.book = null; T.gp = null; T.novel = null; T.scan = null;
+    render();
+  },
+  leave() { clearInterval(T.poll); T.poll = null; if (T.scan && T.scan.timer) clearInterval(T.scan.timer); T.gp = null; },
+  open(kind, id) {   // thanh Tiến trình mở thẳng dự án đang chạy
   T.book = null; T.gp = null; T.novel = null; T.scan = null;
   if (kind === 'game') { T.sub = 'vh'; T.gp = id; T.gq = {filter: 'all', q: '', offset: 0}; }
   else if (kind === 'novel') { T.sub = 'novel'; T.novel = id; }
   else if (kind === 'book') { T.sub = 'comic'; T.book = {id}; }
-  if (location.hash !== '#translate') location.hash = '#translate'; else render();
+  if (window.VHS) render(); else if (location.hash !== '#translate') location.hash = '#translate'; else render();
 }};
 })();

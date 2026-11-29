@@ -30,6 +30,12 @@ jobs:
           for i in $(seq 1 30); do curl -sf localhost:8686/api/status && break; sleep 1; done
           curl -sf localhost:8686/ | grep -q CircleVault
           curl -sf localhost:8686/api/music/tracks
+      - name: Backend Việt Hóa Studio khởi động được
+        run: |
+          cd backend
+          CIRCLEVAULT_DATA="$RUNNER_TEMP/vh" python -m app.studio --no-browser --port 8720 &
+          for i in $(seq 1 30); do curl -sf localhost:8720/api/status && break; sleep 1; done
+          curl -sf localhost:8720/api/translate/games
 
   build-app:                         # build thử bộ cài + chạy thử --smoke trước khi merge
     runs-on: windows-latest
@@ -64,11 +70,34 @@ jobs:
             Write-Error "Chạy thử thất bại (mã $($p.ExitCode))"; exit 1
           }
           "Chạy thử: OK"
+      - name: Build Việt Hóa Studio
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          python tools/dong_goi_app.py --studio --ra studio/res --khong-python
+          rm -rf studio/res/python && cp -r desktop/res/python studio/res/python
+          cd studio
+          npm version "0.0.${GITHUB_RUN_NUMBER}" --no-git-tag-version --allow-same-version
+          npm install --no-audit --no-fund
+          npx electron-builder --win --x64 --publish never
+          cat dist/studio.yml
+      - name: Chạy thử Việt Hóa Studio (--smoke)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "studio/dist/win-unpacked/VietHoaStudio.exe" -ArgumentList "--smoke" -PassThru
+          if (-not $p.WaitForExit(150000)) { $p.Kill(); Write-Error "Chạy thử quá 150 giây"; exit 1 }
+          if ($p.ExitCode -ne 0) {
+            Get-ChildItem "$env:TEMP" -Filter "viethoa-smoke-*" -Directory | ForEach-Object { Get-Content (Join-Path $_.FullName "nhat-ky.txt") -ErrorAction SilentlyContinue }
+            Write-Error "Chạy thử thất bại (mã $($p.ExitCode))"; exit 1
+          }
+          "Chạy thử Việt Hóa Studio: OK"
       - uses: actions/upload-artifact@v4
         continue-on-error: true   # hết dung lượng lưu artifact thì bỏ qua – bản build thử chỉ để tải về xem
         with:
           name: CircleVault-Setup-thu
-          path: desktop/dist/CircleVault-Setup-*.exe
+          path: |
+            desktop/dist/CircleVault-Setup-*.exe
+            studio/dist/VietHoaStudio-Setup-*.exe
           retention-days: 7
 
   android:                           # build thử app Android (ký bằng khóa thật nếu có secret, không thì khóa debug)

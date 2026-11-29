@@ -44,7 +44,6 @@ const f=localStorage.getItem('cv-font');if(f)r.dataset.font=f}catch(e){}</script
       <a class="tab" href="#online" data-view="online">Xem Online</a>
       <a class="tab" href="#party" data-view="party">Xem Chung</a>
       <a class="tab" href="#voice" data-view="voice">Phòng Thoại</a>
-      <a class="tab" href="#translate" data-view="translate">Dịch</a>
       <a class="tab" href="#learn" data-view="learn">Học</a>
       <a class="tab" href="#storage" data-view="storage">Cài đặt</a>
     </div>
@@ -171,12 +170,6 @@ const f=localStorage.getItem('cv-font');if(f)r.dataset.font=f}catch(e){}</script
         <div id="vcFrame" class="vc-frame box"></div>
       </section>
 
-      <!-- DỊCH -->
-      <section data-panel="translate" class="main" hidden>
-        <div class="sec-title">Dịch truyện &amp; game sang tiếng Việt</div>
-        <div id="trBox" class="main"></div>
-      </section>
-
       <!-- HỌC -->
       <section data-panel="learn" class="main" hidden>
         <div id="lnBox" class="main"></div>
@@ -186,6 +179,12 @@ const f=localStorage.getItem('cv-font');if(f)r.dataset.font=f}catch(e){}</script
       <section data-panel="storage" class="main" hidden>
         <div class="sec-title">Ổ đĩa &amp; quy tắc lưu trữ</div>
         <form id="cfgForm" class="main"></form>
+        <div class="box pcard vhs-moved">
+          <h3>Phần Dịch đã chuyển sang app riêng: Việt Hóa Studio</h3>
+          <p>Việt hóa game, dịch truyện tranh, truyện chữ và dịch màn hình game giờ nằm trong app <b>Việt Hóa Studio</b> – giao diện chuyên cho dịch,
+            dữ liệu riêng. Bộ cài nằm cùng chỗ với bản cập nhật CircleVault.</p>
+          <p><a class="btn green" href="https://github.com/GiaMinhDuong1412/circlevault-releases/releases/latest" target="_blank" rel="noopener">Tải Việt Hóa Studio</a></p>
+        </div>
         <div class="sec-title">Công cụ</div>
         <div id="tools" class="cols3"></div>
         <div class="sec-title">Nhật ký</div>
@@ -237,7 +236,6 @@ const f=localStorage.getItem('cv-font');if(f)r.dataset.font=f}catch(e){}</script
 <script src="/static/js/eq.js"></script>
 <script src="/static/js/music.js"></script>
 <script src="/static/js/watch.js"></script>
-<script src="/static/js/translate.js"></script>
 <script src="/static/js/learn.js"></script>
 <script src="/static/js/youtube.js"></script>
 <script src="/static/js/voicetab.js"></script>

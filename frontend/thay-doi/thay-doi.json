@@ -2,6 +2,19 @@
   "_huong_dan": "Mỗi lần phát hành: thêm 1 mục MỚI LÊN ĐẦU danh sách (id không trùng). App máy tính và điện thoại hiện cuộn giấy 'Có gì mới' với các mục người dùng chưa xem.",
   "entries": [
     {
+      "id": "2026-11-29-viet-hoa-studio",
+      "date": "2026-11-29",
+      "title": "Phần Dịch tách thành app riêng: Việt Hóa Studio",
+      "items": [
+        "Việt hóa game, truyện tranh, truyện chữ, gói VH và dịch màn hình game chuyển sang app riêng Việt Hóa Studio (tải ở Cài đặt hoặc trang phát hành). CircleVault gọn lại, không còn tab Dịch.",
+        "Việt Hóa Studio: giao diện mới nền tối kiểu phần mềm dịch chuyên nghiệp – bảng câu, xem trước chữ trong game, báo mã game bị thiếu, gợi ý bản dịch cho từng câu, phím tắt.",
+        "Thêm bộ dịch chạy ngay trên máy qua LM Studio / Ollama (miễn phí, không cần mạng).",
+        "Game Unreal: dịch được cả bảng StringTable trong .uasset; nhận diện game Unreal 5 dùng IoStore.",
+        "Quét game bỏ qua file ngôn ngữ của hệ thống (engine, thư viện, chống gian lận, launcher) – chỉ lấy thoại, nút, menu… của game.",
+        "Mục Công cụ: cài một nút các phần mềm Việt hóa cộng đồng hay dùng (retoc, UE4LocalizationsTool, FModel, UABEA, AssetStudio, dnSpy)."
+      ]
+    },
+    {
       "id": "2026-11-29-ue-sig",
       "date": "2026-11-29",
       "title": "Việt hóa game Unreal: game có file chữ ký .sig đã nhận bản dịch",

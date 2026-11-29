@@ -7,3 +7,6 @@ downloads/
 desktop/node_modules/
 desktop/res/
 desktop/dist/
+studio/node_modules/
+studio/res/
+studio/dist/

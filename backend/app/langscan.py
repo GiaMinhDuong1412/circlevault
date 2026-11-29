@@ -38,11 +38,19 @@ MAX_ASSET = 1536 * 1024 * 1024
 SKIP_DIRS = {BACKUP_DIR.lower(), PATCH_BACKUP.lower(), "monobleedingedge", "managed", "il2cpp_data", "plugins", "mono",
              "__pycache__", ".git", "node_modules", "swiftshader", "d3d12", "renpy", "lib", "_commonredist", "redist",
              "directx", "vcredist", "steamworks", "crashreport", "unitycrashhandler", "fonts", "audio", "movies", "img",
-             "bgm", "se", "se_voice", "voice", "sound", "sounds", "music", "video", "videos", "shaders"}
+             "bgm", "se", "se_voice", "voice", "sound", "sounds", "music", "video", "videos", "shaders",
+             # ngôn ngữ của HỆ THỐNG (engine, thư viện, trình chống gian lận, launcher, mod loader…) – không phải chữ của game
+             "engine", "binaries", "bepinex", "melonloader", "easyanticheat", "battleye", "eac", "launcher", "dotnet",
+             "runtimes", "jre", "java", "python", "tcl", "crashpad", "galaxy", "installer", "_installer", "dxsetup", "physx",
+             "nwjs", "cef", "chromium", "swiftshader", "x86", "x64", "_redist64", "support", "uninstall", "tools", "sdk"}
 SKIP_FILES = re.compile(r"(?i)^(package|manifest|catalog|settings|unitysubsystemsmanifest|scriptingassemblies|"
                         r"runtimeinitializeonloads|boot|appinfo|steam_appid|readme|license|licence|eula|changelog|"
                         r"third[-_ ]?party.*|credits?_?libs?|version|config\.vdf|[\w.]*\.deps|[\w.]*\.runtimeconfig|"
-                        r"settings_?catalog|link|unins\d*)\.[a-z]+$")
+                        r"settings_?catalog|link|unins\d*|steam_api(64)?|steam_emu|steam_settings|unityplayer|"
+                        r"start_protected_game|installscript|crashpad|qt[_a-z]*|launcher[_a-z]*|easyanticheat[_a-z]*)\.[a-z]+$")
+# TextAsset / đối tượng của thư viện, không phải chữ game (TextMeshPro, giấy phép…)
+SYSTEM_ASSET = re.compile(r"(?i)^(linebreaking|tmp settings|tmp_settings|license|licence|third[-_ ]?party|notices?|credits?_?libs?|"
+                          r"readme|changelog|version|unity[-_ ]?license)")
 LOC_DIR = re.compile(r"(?i)^(loc|locale|locales|locali[sz]ation|lang|langs|language|languages|i18n|l10n|text|texts|strings|"
                      r"dialog|dialogs|dialogue|dialogues|translation|translations|messages|scenario|scenarios|script|scripts|"
                      r"story|stories|subtitles?|talk|event|events|quest|quests|tl|data)$")
@@ -663,9 +671,13 @@ def scan_folder(path: Path, job: dict, prefer: str = "en", specials=None) -> dic
             raise ValueError("Đã dừng tìm.")
         dn[:] = [d for d in dn if d.lower() not in SKIP_DIRS and not d.startswith(".")]
         dirs.update(d.lower() for d in dn)
+        libs = {f.rsplit(".", 1)[0].lower() for f in fn if f.lower().endswith((".dll", ".exe", ".so", ".dylib"))}
         for f in fn:
             p = Path(dp) / f
             ext = p.suffix.lower()
+            if ext in (".xml", ".txt", ".json", ".ini") and (p.stem.lower() in libs or SKIP_FILES.match(f)):
+                names.add(f.lower())       # tài liệu / cấu hình đi kèm thư viện (Newtonsoft.Json.xml…) – ngôn ngữ hệ thống
+                continue
             names.add(f.lower())
             exts[ext] += 1
             try:
@@ -891,6 +903,8 @@ def _scan_unity_env(env, rel: str, prefer: str, job: dict, root: Path | None = N
             continue
         if not isinstance(script, str) or len(script) < 20 or len(script) > MAX_TEXT or "\x00" in script[:2000]:
             continue
+        if SYSTEM_ASSET.match(name or ""):
+            continue
         if any("\udc80" <= ch <= "\udcff" for ch in script[:4000]):     # dữ liệu nhị phân
             continue
         fmt = sniff_fmt(script, Path(name).suffix.lower())
@@ -1045,7 +1059,10 @@ def is_input_asset(raw: bytes) -> bool:
 # lớp dữ liệu thường chứa chữ hiển thị (nhận cả khi chỉ có 1–2 đối tượng)
 DATA_HINT = re.compile(r"(?i)objective|quest|mission|task|goal|tutorial|tooltip|hint|lore|journal|codex|bestiary|achievement|"
                        r"description|item|ability|relic|card|tarot|dialog|subtitle|notification|popup|message")
-NOT_TEXT_CLASS = re.compile(r"(?i)InputSystem|InputAction|Rewired|PlayerInput|Animator|Timeline|Shader|Material|AudioMixer")
+NOT_TEXT_CLASS = re.compile(r"(?i)InputSystem|InputAction|Rewired|PlayerInput|Animator|Timeline|Shader|Material|AudioMixer|"
+                            r"TMP_Settings|TMP_FontAsset|TMP_SpriteAsset|TMP_StyleSheet|TMP_ColorGradient|PostProcess|"
+                            r"RenderPipeline|VolumeProfile|EventSystem|Steamworks|Analytics|Addressable|XRSettings|Cinemachine|"
+                            r"NavMesh|Wwise|AkInitializer|FMODUnity|SplashScreen|QualitySettings")
 UI_TEXT_CLASSES = {"TMPro.TextMeshProUGUI", "TMPro.TextMeshPro", "UnityEngine.UI.Text", "TMPro.TMP_Text", "UnityEngine.UI.Legacy.Text"}
 
 

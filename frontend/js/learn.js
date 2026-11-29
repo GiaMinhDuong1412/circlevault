@@ -636,7 +636,7 @@ async function paintGloss(did, poll) {
   el.innerHTML = g.running
     ? `<span class="hint">Đang dịch nghĩa tiếng Việt… còn ${g.left} từ</span><button class="btn sm plain" type="button" id="lnGlossStop">Dừng</button>`
     : `<span class="hint">${g.left} từ chưa có nghĩa tiếng Việt (app tự dịch khi tới lượt học; trong lúc chờ hiện nghĩa tiếng Anh).${g.error ? ` <b class="err">${esc(g.error)}</b>` : ''}</span>
-       <button class="btn sm cyan" type="button" id="lnGlossGo" title="Dùng bộ dịch đang chọn ở tab Dịch → Cài đặt (Claude viết thêm câu ví dụ)">Dịch sẵn cả cấp</button>`;
+       <button class="btn sm cyan" type="button" id="lnGlossGo" title="Dịch nghĩa bằng Google Dịch (hoặc Claude nếu trước đây đã lưu API key)">Dịch sẵn cả cấp</button>`;
   $('#lnGlossGo')?.addEventListener('click', () => api(`/api/learn/decks/${did}/gloss`, {method: 'POST'}).then(() => paintGloss(did, true)).catch(e => toast(e.message, 'err')));
   $('#lnGlossStop')?.addEventListener('click', () => api(`/api/learn/decks/${did}/gloss/stop`, {method: 'POST'}).then(() => paintGloss(did)));
   if (g.running) setTimeout(() => { if ($('#lnGloss')) paintGloss(did, true); }, 2500);

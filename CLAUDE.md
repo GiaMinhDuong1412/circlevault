@@ -5,6 +5,19 @@ ngắn gọn, giao diện và thông báo đều bằng tiếng Việt. Phong c�
 thanh cyan, tab vàng, nút xanh lá) – giữ nguyên khi thêm màn hình mới, dùng token màu trong `:root` của `frontend/css/app.css`.
 
 ## Cấu trúc
+- **Việt Hóa Studio** (app dịch RIÊNG, tách từ tab Dịch của CircleVault theo yêu cầu người dùng, 11/2026): cùng repo, dùng chung mã
+  xử lý trong `backend/app` (translate, gametr, langscan, unitygame, unreal, xunity, fontcheck, tmpfont, novel, ocr…).
+  Backend `python -m app.studio` (`backend/app/studio.py`: chỉ router dịch + `tools.py` + progress + nhật ký, `CV_STUDIO=1` → xuất truyện vào
+  Tài liệu/Viet Hoa Studio). Electron `studio/` (`VietHoaStudio.exe`, dữ liệu RIÊNG `%APPDATA%\Viet Hoa Studio\du-lieu`, port 8720, khung dịch
+  màn hình `screen.js` chuyển sang đây). Giao diện `studio/web/` theo **bản vẽ D "Trạm dịch"** người dùng chọn (artifact "Việt Hóa Studio – bản vẽ
+  giao diện"): nền tối, cột mục trái (`shell.js`: `window.CV` shim + `VHS.go`, thanh trạng thái bộ dịch/chi phí/việc chạy/cập nhật), màn dịch cũ ở
+  `studio/web/js/translate.js` (render trong khung Studio khi có `window.VHS`); trang dự án game: thanh 5 bước, tab Bảng dịch (lưới câu + khung chi
+  tiết câu: xem trước, ngữ cảnh, mã game thiếu/thừa, gợi ý `POST /games/<id>/suggest` chọn bộ dịch, thuật ngữ) / Bối cảnh / Font & đưa vào game /
+  Tìm-lọc chữ, khung Vấn đề, phím Ctrl+Enter/Ctrl+↑↓/Ctrl+G. CSS `studio.css` (theme `tram`, kiểu `phang`) + `base.css` = `frontend/css/app.css`
+  (`dong_goi_app.py --studio` chép; chạy mã nguồn thì studio.py trả thẳng). Mục **Công cụ** (`tools.py`, `/api/translate/tools`): tải retoc,
+  UE4LocalizationsTool, FModel, UnrealLocres, UABEA, AssetStudioMod, dnSpyEx từ GitHub releases/latest vào `DATA/tools/<mã>` và mở.
+  Phát hành: release.yml build cả hai app, Studio dùng kênh `studio` (`studio.yml`, `autoUpdater.channel`) trên CÙNG Release ở circlevault-releases;
+  Studio lỗi không chặn CircleVault. CircleVault KHÔNG còn tab Dịch (`#translate` → Cài đặt, có link tải Studio); tab Học vẫn gọi hàm của translate.py.
 - `backend/` – FastAPI. Chạy: `cd backend && python -m app [--port] [--no-browser]`. Biến môi trường: `CIRCLEVAULT_DATA`
   (dữ liệu: config.json, circlevault.db, archive.txt, music.json, pylib/), `CIRCLEVAULT_WEB` (thư mục frontend),
   `CIRCLEVAULT_VERSION`, `CIRCLEVAULT_APP=1` khi chạy trong app.

@@ -56,7 +56,7 @@ function open() {
     : { width: 620, height: 210, x: wa.x + Math.round((wa.width - 620) / 2), y: wa.y + wa.height - 240 };
   panel = new BrowserWindow({
     ...b, minWidth: 340, minHeight: 120, frame: false, alwaysOnTop: true, skipTaskbar: false, resizable: true,
-    title: 'Dịch màn hình · CircleVault', icon: ctx.icon, backgroundColor: '#1d1f25', show: false, fullscreenable: false,
+    title: 'Dịch màn hình · Việt Hóa Studio', icon: ctx.icon, backgroundColor: '#1d1f25', show: false, fullscreenable: false,
     webPreferences: { preload: path.join(__dirname, 'screen-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   panel.setAlwaysOnTop(true, 'screen-saver');

@@ -1,0 +1,90 @@
+{
+  "name": "viet-hoa-studio",
+  "productName": "Việt Hóa Studio",
+  "version": "0.0.0",
+  "description": "Việt Hóa Studio – Việt hóa game (Unity, Unreal, Ren'Py, RPG Maker…), dịch truyện tranh, truyện chữ, dịch màn hình game",
+  "main": "src/main.js",
+  "author": "GiaMinhDuong1412",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --x64 --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "^6.6.2"
+  },
+  "devDependencies": {
+    "electron": "38.2.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "vn.circlevault.studio",
+    "productName": "Việt Hóa Studio",
+    "executableName": "VietHoaStudio",
+    "copyright": "GiaMinhDuong1412",
+    "files": [
+      "src/**/*",
+      "build/icon.ico",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "res/app",
+        "to": "app"
+      },
+      {
+        "from": "res/python",
+        "to": "python"
+      }
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "electronLanguages": [
+      "en-US",
+      "vi"
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "Việt Hóa Studio",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "include": "build/installer.nsh",
+      "artifactName": "VietHoaStudio-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "VietHoaStudio-Portable-${version}.${ext}"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "GiaMinhDuong1412",
+        "repo": "circlevault-releases",
+        "releaseType": "release",
+        "channel": "studio"
+      }
+    ]
+  }
+}

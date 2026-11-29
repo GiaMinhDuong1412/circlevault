@@ -1035,11 +1035,26 @@ def _specials(root: Path, job: dict) -> list[dict]:
                     raw.append({"t": t, "kind": "say" if len(t) > 40 or " " in t.strip() and len(t.split()) > 6 else "ui", "ctx": ctx[:80]})
             except (unreal.UEError, OSError, ValueError, KeyError) as e:
                 warns.append(f"{f.get('full') or f.get('rel')}: {e}")
+        job["text"] = "Đang tìm bảng chữ StringTable (.uasset)…"
+        try:
+            sts, w2 = unreal.find_stringtables(root, key)
+        except (unreal.UEError, OSError) as e:
+            sts, w2 = [], [str(e)]
+        warns += w2
+        for f in sts:
+            try:
+                for t, ctx in unreal.st_texts(root, f, key):
+                    raw.append({"t": t, "kind": "say" if len(t) > 40 or " " in t.strip() and len(t.split()) > 6 else "ui", "ctx": ctx[:80]})
+            except (unreal.UEError, OSError, ValueError, KeyError) as e:
+                warns.append(f"{f['name']}: {e}")
+        if unreal.iostore(root):
+            warns.insert(0, unreal.IOSTORE_NOTE)
         if warns:
             job.setdefault("_warn", []).extend(warns[:6])
         if raw:
-            add("unreal", "locres", f"Bảng chữ Unreal Engine ({culture}, {len(by_path)} file .locres)", "unreal", root, raw,
-                {"unreal": {"sources": list(by_path.values()), "culture": culture, "aes": job.get("_aes")}}, [])
+            parts = ([f"{len(by_path)} file .locres ({culture})"] if by_path else []) + ([f"{len(sts)} bảng StringTable"] if sts else [])
+            add("unreal", "locres", "Chữ Unreal Engine (" + ", ".join(parts) + ")", "unreal", root, raw,
+                {"unreal": {"sources": list(by_path.values()) + sts, "culture": culture, "aes": job.get("_aes")}}, [])
             return out
     uroot = unitygame.unity_root(root)
     if uroot == root and unitygame.string_bundles(root):
@@ -1217,6 +1232,38 @@ def edit_items(pid: str, body: list[EditIn]):
     return {"ok": True}
 
 
+class SuggestIn(BaseModel):
+    i: int
+    engine: str | None = None        # google | claude | local – để trống = bộ dịch đang chọn
+
+
+@router.post("/{pid}/suggest")
+def suggest(pid: str, body: SuggestIn):
+    """Gợi ý bản dịch cho MỘT câu (khung chi tiết câu ở Việt Hóa Studio): cùng ngữ cảnh + giữ mã như khi dịch cả game,
+    chọn được bộ dịch khác. Không lưu – người dùng bấm "Dùng" thì trang gửi PUT /items."""
+    p = _load(pid)
+    if not 0 <= body.i < len(p["items"]):
+        raise HTTPException(404, "Không có câu này.")
+    it = p["items"][body.i]
+    s = translate.settings()
+    if body.engine in translate.ENGINES:
+        s = {**s, "engine": body.engine}
+    if p.get("lang"):
+        s = {**s, "source": TR_LANG.get(p["lang"], "auto")}
+    txt, codes = protect(it["t"], kind_of(p))
+    ctx, s2 = _context(p, s)
+    tok = translate.USAGE_TAG.set(f"game:{pid}")
+    try:
+        vi = translate.translate_texts([txt], s2, kind="gamefile", context=ctx, who=[it.get("who") or ""],
+                                       notes=[(it.get("ctx") or "")[:60]])[0]
+    except translate.TranslateError as e:
+        raise HTTPException(502, str(e))
+    finally:
+        translate.USAGE_TAG.reset(tok)
+    back = restore_codes(vi, codes) if vi else None
+    return {"vi": back if back is not None else vi, "bad": bool(vi) and back is None, "engine": s2["engine"]}
+
+
 class SkipIn(BaseModel):
     i: int
     skip: bool
@@ -1260,7 +1307,7 @@ REVIEWING: set[str] = set()             # dự án đang được Claude lọc (
 def review(pid: str):
     """Đánh dấu câu không phải chữ hiển thị: luật của app (ngay) + nhờ Claude Haiku (chạy nền, tiến độ ở p["review"])."""
     s = translate.settings()
-    has_key = bool(s.get("claude_key") or os.environ.get("ANTHROPIC_API_KEY"))
+    has_key = s.get("engine") == "local" or bool(s.get("claude_key") or os.environ.get("ANTHROPIC_API_KEY"))
     with _lock:
         p = _load(pid)
         rv = p.get("review") or {}
@@ -1281,7 +1328,7 @@ def review(pid: str):
         _save(p)
     if has_key:
         REVIEWING.add(pid)
-        threading.Thread(target=applog.wrap("Việt hóa game: lọc câu (Claude Haiku)", _review_run, pid, todo, s, game=p.get("name")),
+        threading.Thread(target=applog.wrap("Việt hóa game: lọc câu (" + ("mô hình trên máy" if s.get("engine") == "local" else "Claude Haiku") + ")", _review_run, pid, todo, s, game=p.get("name")),
                          daemon=True, name="gametr-review").start()
     return _summary(p)
 
@@ -1428,7 +1475,7 @@ def auto_brief(pid: str):
     """Claude đọc mẫu chữ của game rồi viết bối cảnh + thuật ngữ (người dùng sửa lại được)."""
     p = _load(pid)
     s = translate.settings()
-    if not (s.get("claude_key") or os.environ.get("ANTHROPIC_API_KEY")):
+    if s.get("engine") != "local" and not (s.get("claude_key") or os.environ.get("ANTHROPIC_API_KEY")):
         raise HTTPException(400, "Cần API key của Claude (Cài đặt bộ dịch). Không có thì tự ghi bối cảnh vào ô bên dưới.")
     tok = translate.USAGE_TAG.set(f"game:{pid}")
     try:
