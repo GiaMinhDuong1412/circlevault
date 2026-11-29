@@ -20,7 +20,7 @@ os.environ.setdefault("CV_STUDIO", "1")
 from fastapi import FastAPI                         # noqa: E402
 from fastapi.responses import FileResponse          # noqa: E402
 
-from . import applog, config, db, gametr, novel, party, progress, translate, unitygame   # noqa: E402
+from . import applog, config, db, gametr, novel, party, progress, tools, translate, unitygame   # noqa: E402
 
 WEB = Path(os.environ.get("STUDIO_WEB") or config.ROOT.parent / "studio" / "web")
 NAME = "Việt Hóa Studio"
@@ -35,7 +35,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title=NAME, lifespan=lifespan)
 app.add_middleware(applog.Timing)
 applog.install()
-for r in (applog.router, translate.router, gametr.router, unitygame.router, novel.router, progress.router):
+for r in (applog.router, translate.router, gametr.router, unitygame.router, novel.router, progress.router, tools.router):
     app.include_router(r)
 
 
@@ -43,6 +43,16 @@ for r in (applog.router, translate.router, gametr.router, unitygame.router, nove
 def status():
     return {"app": {"name": NAME, "version": config.VERSION, "desktop": config.IS_APP, "data": str(config.DATA),
                     "exports": str(translate._export_dir())}}
+
+
+@app.get("/static/css/base.css")
+def base_css():
+    """Thành phần giao diện dùng chung với CircleVault: bản đóng gói chép sẵn vào web/css/base.css, chạy từ mã nguồn thì lấy
+    thẳng frontend/css/app.css."""
+    f = WEB / "css" / "base.css"
+    if not f.is_file():
+        f = config.ROOT.parent / "frontend" / "css" / "app.css"
+    return FileResponse(f, media_type="text/css", headers={"Cache-Control": "no-cache"})
 
 
 app.mount("/static", party.NoCacheStatic(directory=WEB), name="static")

@@ -61,6 +61,11 @@ def chep_ma(app: Path, studio: bool = False) -> int:
             f.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(p, f)
             n += 1
+    if studio:                                           # thành phần giao diện dùng chung với CircleVault
+        f = app / "web" / "css" / "base.css"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / "frontend" / "css" / "app.css", f)
+        n += 1
     return n
 
 

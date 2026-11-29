@@ -69,7 +69,7 @@ def kiem_html():
                 loi.append(f"studio/src/{page} trỏ tới {ref} nhưng không có file")
     sw = (ROOT / "studio" / "web" / "index.html").read_text(encoding="utf-8")            # giao diện Việt Hóa Studio
     for ref in re.findall(r'(?:src|href)="/static/([^"]+)"', sw):
-        if not (ROOT / "studio" / "web" / ref).exists():
+        if ref != "css/base.css" and not (ROOT / "studio" / "web" / ref).exists():   # base.css = frontend/css/app.css lúc đóng gói
             loi.append(f"studio/web/index.html trỏ tới /static/{ref} nhưng không có studio/web/{ref}")
     ids = re.findall(r'id="([^"]+)"', html)
     trung = {i for i in ids if ids.count(i) > 1}
