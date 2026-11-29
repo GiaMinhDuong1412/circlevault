@@ -118,6 +118,15 @@ def put_settings(body: SettingsIn):
     return _public(s)
 
 
+def engine_label(s: dict) -> str:
+    """Tên bộ dịch / mô hình hiện ở cột "AI dịch" (Việt Hóa Studio)."""
+    if s.get("engine") == "claude":
+        return MODELS.get(s.get("claude_model"), s.get("claude_model") or "Claude").split(" – ")[0]
+    if s.get("engine") == "local":
+        return "Trên máy · " + (s.get("local_model") or "LM Studio")
+    return "Google Dịch"
+
+
 def glossary(s: dict) -> list[tuple[str, str]]:
     out = []
     for line in (s.get("glossary") or "").splitlines():

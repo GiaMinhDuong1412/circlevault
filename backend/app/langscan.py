@@ -590,7 +590,14 @@ def texts_of(ents) -> list[tuple[str, str]]:
 # ================================================================== quét thư mục game
 def _engine_markers(root: Path, names: set[str], exts: Counter, dirs: set[str]) -> list[str]:
     hints = []
-    if exts[".pak"] or exts[".utoc"]:
+    try:
+        with open(root / "res.pak", "rb") as f:
+            heaps = f.read(3) == b"PAK"
+    except OSError:
+        heaps = False
+    if heaps:
+        pass                                # Heaps (res.pak của Dead Cells…): gametr._specials đọc; lỗi báo qua cảnh báo, không phải Unreal
+    elif exts[".pak"] or exts[".utoc"]:
         hints.append("Unreal Engine: không tìm thấy bảng chữ .locres đọc được trong file .pak (pak mã hóa thì nhập khóa AES, "
                      "nén Oodle thì app chưa mở được). Dùng Dịch màn hình game.")
     if exts[".pck"]:

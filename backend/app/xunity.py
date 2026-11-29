@@ -340,6 +340,7 @@ def serve(pid: str, text: str) -> PlainTextResponse:
             for it in p["items"]:
                 if it["t"] == text and it.get("vi") is None:
                     it["vi"] = vi
+                    it["ai"], it["ai_by"] = vi, translate.engine_label(s) + " (khi chơi)"
                     break
             g._save(p)
     return PlainTextResponse(vi or text)
