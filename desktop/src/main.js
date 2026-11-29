@@ -19,7 +19,6 @@ const net = require('net');
 const { spawn, execFileSync } = require('child_process');
 const { createUpdater } = require('./updater');
 const browser = require('./browser');
-const screenTr = require('./screen');
 const miniPlayer = require('./mini');
 const voiceRoom = require('./voice');
 const addons = require('./addons');   // thành phần gắn thêm (thư mục addons/, gỡ được)
@@ -311,8 +310,6 @@ async function init() {
   ipcMain.on('open-party', (_e, url) => { if (isLocal(url) || /^http:\/\/127\.0\.0\.1:\d+\/r\//.test(url)) browser.openParty(url); });
   ipcMain.handle('youtube-logout', () => browser.youtubeLogout());
   ipcMain.handle('youtube-import', () => browser.importYoutubeCookies({ force: true }));   // người dùng vừa đăng nhập qua hộp Đăng nhập YouTube
-  screenTr.setup({ userData: HOME, port: () => port, icon: ICON, log });
-  ipcMain.on('open-screen-translate', () => screenTr.open());
   miniPlayer.setup({ userData: HOME, icon: ICON, log });
   voiceRoom.setup({ icon: ICON, log });
   addons.setup({ icon: ICON, log, dataDir: DATA, userData: HOME });
@@ -341,17 +338,15 @@ function smoke() {
   wc.once('did-finish-load', async () => {
     try {
       await new Promise((r) => setTimeout(r, 1500));
-      const r = await wc.executeJavaScript(`({desk: !!(window.cvDesktop && window.cvDesktop.openBrowser), cv: !!(window.CV && window.CV.eq && window.CV.music && window.CV.views.party && window.CV.views.translate && window.cvDesktop.openScreenTranslate && window.cvDesktop.musicState && window.CV.views.music),
+      const r = await wc.executeJavaScript(`({desk: !!(window.cvDesktop && window.cvDesktop.openBrowser), cv: !!(window.CV && window.CV.eq && window.CV.music && window.CV.views.party && window.cvDesktop.musicState && window.CV.views.music),
         tabs: document.querySelectorAll('.tab').length, audio: typeof AudioContext === 'function'})`);
       const st = await getJson('/api/status');
       const party = await getJson('/api/party');
       if (!r.desk || !r.cv || r.tabs < 8 || !r.audio) return fail('giao diện thiếu thành phần: ' + JSON.stringify(r));
       if (!party.port) return fail('máy chủ phòng xem chung không chạy');
-      const ocrOk = await wc.executeJavaScript(`fetch('/api/translate/warmup', {method: 'POST'}).then(async (x) => x.ok || (await x.text()))`);
-      if (ocrOk !== true) return fail('bộ nhận diện chữ (tab Dịch) không chạy: ' + ocrOk);
       if (app.isPackaged && (!st.tools.ffmpeg || !st.tools.deno)) return fail('thiếu công cụ: ' + JSON.stringify(st.tools));
       clearTimeout(timer);
-      const ok = JSON.stringify({ ...r, tools: st.tools, version: st.app.version, party: party.port, ocr: true });
+      const ok = JSON.stringify({ ...r, tools: st.tools, version: st.app.version, party: party.port });
       console.log('SMOKE OK', ok);
       log('SMOKE OK', ok);
       quitting = true;
