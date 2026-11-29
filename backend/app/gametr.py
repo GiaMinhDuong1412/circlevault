@@ -1035,11 +1035,24 @@ def _specials(root: Path, job: dict) -> list[dict]:
                     raw.append({"t": t, "kind": "say" if len(t) > 40 or " " in t.strip() and len(t.split()) > 6 else "ui", "ctx": ctx[:80]})
             except (unreal.UEError, OSError, ValueError, KeyError) as e:
                 warns.append(f"{f.get('full') or f.get('rel')}: {e}")
+        job["text"] = "Đang tìm bảng chữ StringTable (.uasset)…"
+        try:
+            sts, w2 = unreal.find_stringtables(root, key)
+        except (unreal.UEError, OSError) as e:
+            sts, w2 = [], [str(e)]
+        warns += w2
+        for f in sts:
+            try:
+                for t, ctx in unreal.st_texts(root, f, key):
+                    raw.append({"t": t, "kind": "say" if len(t) > 40 or " " in t.strip() and len(t.split()) > 6 else "ui", "ctx": ctx[:80]})
+            except (unreal.UEError, OSError, ValueError, KeyError) as e:
+                warns.append(f"{f['name']}: {e}")
         if warns:
             job.setdefault("_warn", []).extend(warns[:6])
         if raw:
-            add("unreal", "locres", f"Bảng chữ Unreal Engine ({culture}, {len(by_path)} file .locres)", "unreal", root, raw,
-                {"unreal": {"sources": list(by_path.values()), "culture": culture, "aes": job.get("_aes")}}, [])
+            parts = ([f"{len(by_path)} file .locres ({culture})"] if by_path else []) + ([f"{len(sts)} bảng StringTable"] if sts else [])
+            add("unreal", "locres", "Chữ Unreal Engine (" + ", ".join(parts) + ")", "unreal", root, raw,
+                {"unreal": {"sources": list(by_path.values()) + sts, "culture": culture, "aes": job.get("_aes")}}, [])
             return out
     uroot = unitygame.unity_root(root)
     if uroot == root and unitygame.string_bundles(root):

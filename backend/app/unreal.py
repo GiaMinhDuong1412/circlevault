@@ -540,6 +540,18 @@ def apply(root: Path, final: list[dict], sources: list[dict], key: bytes | None)
     mods: dict[str, dict] = {}
     texts = files = 0
     for s in sources:
+        if s.get("kind") == "st":
+            pak = Pak(root / s["pak"], key)
+            ua, ue = pak.read(s["name"]), pak.read(s["uexp"])
+            info = st_read(ua, ue)
+            res = st_write(ua, ue, info, tr) if info else None
+            if not res or not res[2]:
+                continue
+            texts += res[2]
+            gd = Path(s["pak"]).parts[0] if "/Content/Paks" in "/" + s["pak"] else ""
+            m = mods.setdefault(gd, {"version": s["version"], "files": {}})["files"]
+            m[s["full"]], m[s["full"][:-7] + ".uexp"] = res[0], res[1]
+            continue
         orig = read_locres(root, s, key)
         new, n = locres_write(orig, tr)
         if not n:
@@ -609,6 +621,145 @@ def restore(root: Path, sources: list[dict]) -> int:
                 (root / s["rel"]).write_bytes(b.read_bytes())
                 n += 1
     return n
+
+
+# ------------------------------------------------------------------ StringTable trong .uasset/.uexp
+# Nhiều game để chữ giao diện/vật phẩm trong StringTable (Content/**/ST_*.uasset) thay vì .locres – cộng đồng sửa bằng
+# UE4LocalizationsTool. Phần dữ liệu (.uexp) của UStringTable = thuộc tính UObject (thường trống) + FStringTable::Serialize:
+# Namespace (FString), TMap<FString key, FString nguồn>, TMap<FString key, TMap<FName, FString>> (metadata), rồi thẻ gói
+# 0x9E2A83C1 (UE4; bản UE5 mới không có thẻ cuối – thử nghiệm với ST_Attributes của bộ test UAssetAPI). App dò vị trí bắt đầu bằng cách thử từng offset cho tới khi đọc khớp đúng tới cuối file – không cần biết
+# phiên bản/mapping thuộc tính. Ghi: thay chuỗi nguồn, sửa SerialSize của export (và BulkDataStartOffset) trong .uasset.
+PKG_TAG = b"\xc1\x83\x2a\x9e"
+ST_HINT = re.compile(r"(^|/)(ST_|StringTable|Strings?[_/]|.*_ST$|Text(s|Table)?[_/]|Localization/|Lang)", re.I)
+
+
+def _tail(b: bytes) -> int:
+    return 4 if b[-4:] == PKG_TAG else 0
+
+
+def _st_parse(b: bytes, o: int) -> dict | None:
+    try:
+        r = R(b, o)
+        n_ns = struct.unpack_from("<i", b, o)[0]
+        if not -4096 < n_ns < 4096:
+            return None
+        ns = r.fstr()
+        cnt = r.i32()
+        if not 0 < cnt < 500000:
+            return None
+        rows, a = [], r.p
+        for _ in range(cnt):
+            k = r.fstr()
+            v = r.fstr()
+            rows.append((k, v))
+        b_end = r.p
+        mc = r.i32()
+        if not 0 <= mc < 500000:
+            return None
+        for _ in range(mc):
+            r.fstr()
+            for _ in range(max(0, r.i32())):
+                r.take(8)
+                r.fstr()
+        if r.p != len(b) - _tail(b):
+            return None
+        return {"start": o, "ns": ns, "rows": rows, "map_at": a - 4, "map_end": b_end}
+    except (UEError, struct.error, UnicodeDecodeError):
+        return None
+
+
+def st_read(uasset: bytes, uexp: bytes) -> dict | None:
+    """Đọc StringTable; None nếu không phải (hoặc không đọc được)."""
+    if b"StringTable" not in uasset or len(uexp) < 16:
+        return None
+    for o in range(0, min(256, len(uexp) - 12)):
+        got = _st_parse(uexp, o)
+        if got:
+            return got
+    return None
+
+
+def _patch_once(b: bytearray, old: bytes, new: bytes, lo: int = 0, hi: int | None = None) -> bool:
+    hi = len(b) if hi is None else hi
+    at = b.find(old, lo, hi)
+    if at < 0 or b.find(old, at + 1, hi) >= 0:
+        return False
+    b[at:at + len(old)] = new
+    return True
+
+
+def st_write(uasset: bytes, uexp: bytes, info: dict, tr: dict[str, str]) -> tuple[bytes, bytes, int] | None:
+    """Thay chuỗi nguồn đã dịch. None khi không sửa được kích thước export an toàn (khi đó bỏ qua file này)."""
+    out, n = bytearray(), 0
+    out += struct.pack("<i", len(info["rows"]))
+    for k, v in info["rows"]:
+        nv = tr.get(v)
+        if nv and nv != v:
+            n += 1
+            v = nv
+        out += w_fstr(k) + w_fstr(v)
+    if not n:
+        return uasset, uexp, 0
+    new_exp = uexp[:info["map_at"]] + bytes(out) + uexp[info["map_end"]:]
+    hb = bytearray(uasset)
+    t = _tail(uexp)
+    old_sz, new_sz, hdr = len(uexp) - t, len(new_exp) - t, len(uasset)
+    # export duy nhất: SerialSize = toàn bộ .uexp (trừ thẻ cuối nếu có), SerialOffset = kích thước .uasset
+    ok = _patch_once(hb, struct.pack("<qq", old_sz, hdr), struct.pack("<qq", new_sz, hdr)) or \
+        _patch_once(hb, struct.pack("<ii", old_sz, hdr), struct.pack("<ii", new_sz, hdr))
+    if not ok:
+        return None
+    _patch_once(hb, struct.pack("<q", hdr + old_sz), struct.pack("<q", hdr + new_sz), 0, min(len(hb), 1024))  # BulkDataStartOffset
+    return bytes(hb), new_exp, n
+
+
+def find_stringtables(root: Path, key: bytes | None, prog=None) -> tuple[list[dict], list[str]]:
+    """StringTable trong pak (chỉ file có tên giống bảng chữ, ≤ 8 MB): [{where:'pak', kind:'st', pak, name, uexp, full, version, ns, n}]."""
+    found, warns = [], []
+    for gd in game_dirs(root):
+        for p in sorted((gd / "Content" / "Paks").rglob("*.pak")):
+            if p.parent.name == "~mods":
+                continue
+            try:
+                pak = Pak(p, key)
+            except (UEError, OSError, struct.error, ValueError):
+                continue
+            for name, e in pak.entries.items():
+                if not name.endswith(".uasset") or "/Engine/" in "/" + name or e.usize > 8 * 1024**2:
+                    continue
+                if not ST_HINT.search(name):
+                    continue
+                exp = name[:-7] + ".uexp"
+                if exp not in pak.entries:
+                    continue
+                try:
+                    ua = pak.read(name)
+                    if b"StringTable" not in ua:
+                        continue
+                    info = st_read(ua, pak.read(exp))
+                except (UEError, OSError, ValueError) as err:
+                    warns.append(f"{name}: {err}")
+                    continue
+                if info and info["rows"]:
+                    found.append({"where": "pak", "kind": "st", "pak": str(p.relative_to(root)).replace("\\", "/"), "name": name,
+                                  "uexp": exp, "full": pak.full_path(name), "version": pak.vname, "ns": info["ns"],
+                                  "n": len(info["rows"])})
+                if prog:
+                    prog(name)
+    return found, warns
+
+
+def st_texts(root: Path, src: dict, key: bytes | None) -> list[tuple[str, str]]:
+    pak = Pak(root / src["pak"], key)
+    info = st_read(pak.read(src["name"]), pak.read(src["uexp"]))
+    if not info:
+        return []
+    seen, out = set(), []
+    for k, v in info["rows"]:
+        if v and v.strip() and v not in seen:
+            seen.add(v)
+            out.append((v, f"{info['ns']}/{k}"))
+    return out
 
 
 def texts_of(b: bytes) -> list[tuple[str, str]]:
