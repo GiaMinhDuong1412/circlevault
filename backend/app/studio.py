@@ -19,8 +19,9 @@ os.environ.setdefault("CV_STUDIO", "1")
 
 from fastapi import FastAPI                         # noqa: E402
 from fastapi.responses import FileResponse          # noqa: E402
+from fastapi.staticfiles import StaticFiles         # noqa: E402
 
-from . import applog, config, db, gametr, novel, party, progress, tools, translate, unitygame   # noqa: E402
+from . import applog, config, db, gametr, novel, progress, tools, translate, unitygame   # noqa: E402
 
 WEB = Path(os.environ.get("STUDIO_WEB") or config.ROOT.parent / "studio" / "web")
 NAME = "Việt Hóa Studio"
@@ -55,7 +56,16 @@ def base_css():
     return FileResponse(f, media_type="text/css", headers={"Cache-Control": "no-cache"})
 
 
-app.mount("/static", party.NoCacheStatic(directory=WEB), name="static")
+class NoCacheStatic(StaticFiles):
+    """Giao diện luôn hỏi lại máy chủ – cập nhật app xong là thấy giao diện mới ngay (không dùng party.py: nó gắn giao diện CircleVault)."""
+
+    def file_response(self, *args, **kwargs):
+        resp = super().file_response(*args, **kwargs)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+
+app.mount("/static", NoCacheStatic(directory=WEB), name="static")
 
 
 @app.get("/")

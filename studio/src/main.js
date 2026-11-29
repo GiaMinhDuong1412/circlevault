@@ -87,7 +87,7 @@ function startServer() {
   const out = fs.openSync(LOG, 'a');
   const env = {
     ...process.env,
-    CIRCLEVAULT_APP: '1', CIRCLEVAULT_DATA: DATA, STUDIO_WEB: WEB, CIRCLEVAULT_VERSION: app.getVersion(), CV_STUDIO: '1',
+    CIRCLEVAULT_APP: '1', CIRCLEVAULT_DATA: DATA, STUDIO_WEB: WEB, CIRCLEVAULT_WEB: WEB, CIRCLEVAULT_VERSION: app.getVersion(), CV_STUDIO: '1',
     PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1',
   };
   const args = ['-m', 'app.studio', '--port', String(port), '--no-browser'];
