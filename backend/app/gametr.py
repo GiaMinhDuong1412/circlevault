@@ -905,6 +905,42 @@ def _save(p: dict):
     config.write_file(d / "project.json", json.dumps(p, ensure_ascii=False))
 
 
+# ================================================================== cách đưa bản dịch vào game Unity
+# "xunity" (mặc định, như các nhóm Việt hóa Unity hay làm): KHÔNG sửa file dữ liệu của game – cài BepInEx + XUnity.AutoTranslator,
+#   ghi toàn bộ bản dịch vào file bản dịch của XUnity, chữ có dấu lấy từ font Arial của Windows. Game cập nhật không mất bản dịch,
+#   không đụng CRC/Addressables/atlas font → không làm game đứng.
+# "files" (nâng cao): ghi thẳng vào bảng chữ / file .assets / font như trước.
+METHODS = ("xunity", "files")
+
+
+def _unity_root(p: dict) -> Path | None:
+    """Thư mục game Unity (chứa <Tên>_Data) của dự án, None nếu không phải game Unity."""
+    seen = set()
+    for base in (p.get("groot"), p.get("root"), p.get("path")):
+        if not base:
+            continue
+        c = Path(base)
+        for d in (c, *list(c.parents)[:3]):
+            if d in seen:
+                continue
+            seen.add(d)
+            try:
+                if xunity.detect(d):
+                    return d
+            except OSError:
+                continue
+    return None
+
+
+def _method(p: dict) -> str | None:
+    if p["engine"] == "xunity":
+        return "xunity"
+    if p["engine"] not in ("unity", "files") or _unity_root(p) is None:
+        return None
+    m = p["opts"].get("method")
+    return m if m in METHODS else "xunity"
+
+
 def _summary(p: dict) -> dict:
     allitems = p["items"]
     items = [it for it in allitems if not it.get("skip")]
@@ -919,7 +955,9 @@ def _summary(p: dict) -> dict:
             "review": p.get("review"), "uiscan": p.get("uiscan"),
             "sources": [{"label": x.get("label") or x.get("rel"), "count": x.get("count", 0)} for x in p.get("extra") or []],
             "xunity": ({**(p.get("xunity") or {}), "installed": bool((xunity.detect(Path(p["root"])) or {}).get("xunity"))}
-                       if p["engine"] == "xunity" else None), "seen_at": p.get("seen_at")}
+                       if p["engine"] == "xunity" else None), "seen_at": p.get("seen_at"),
+            "method": _method(p), "applied_method": p.get("applied_method") or ("files" if p.get("applied") else None),
+            "xu_font": p["opts"].get("xu_font") or "fallback"}
 
 
 def estimate(chars: int, n: int = 0, ctx_chars: int = 0) -> dict:
@@ -1321,6 +1359,8 @@ class OptsIn(BaseModel):
     brief: str | None = None          # bối cảnh game (thể loại, nhân vật, xưng hô…) gửi kèm mỗi lô cho Claude
     glossary: str | None = None       # thuật ngữ riêng của game: "gốc = dịch" mỗi dòng
     vi_mode: str | None = None        # font game thiếu dấu: full | safe | nodau | en
+    method: str | None = None         # game Unity: xunity (không sửa file game) | files (sửa thẳng file)
+    xu_font: str | None = None        # cách XUnity: fallback | override | none
 
 
 @router.patch("/{pid}")
@@ -1333,6 +1373,12 @@ def set_opts(pid: str, body: OptsIn):
             elif k == "vi_mode":
                 if v in fontcheck.VI_MODES:
                     p["opts"]["vi_mode"] = v
+            elif k == "method":
+                if v in METHODS:
+                    p["opts"]["method"] = v
+            elif k == "xu_font":
+                if v in xunity.FONTS:
+                    p["opts"]["xu_font"] = v
             elif k == "name":
                 p["name"] = v.strip()[:120] or p["name"]
             else:
@@ -1678,6 +1724,16 @@ def xunity_translate(pid: str, text: str = ""):
     return xunity.serve(pid, text)
 
 
+@router.get("/{pid}/check")
+def check_game(pid: str):
+    """Kiểm tra sau khi chơi (cách XUnity): đọc nhật ký BepInEx, báo lỗi font / plugin bằng lời dễ hiểu."""
+    p = _load(pid)
+    ur = Path(p["root"]) if p["engine"] == "xunity" else _unity_root(p)
+    if not ur:
+        raise HTTPException(400, "Kiểm tra sau khi chơi chỉ dùng cho game Unity.")
+    return xunity.check(ur)
+
+
 @router.post("/{pid}/xunity/uninstall")
 def xunity_uninstall(pid: str):
     p = _load(pid)
@@ -1734,6 +1790,8 @@ def _vi_mode(p: dict) -> str:
     """Chế độ dấu khi áp dụng: người dùng đã chọn thì theo đó; chưa chọn mà game có font vẽ sẵn (TextMeshPro) thiếu dấu
     thì mặc định "Giữ dấu font có" – để Đầy đủ dấu thì game hiện chữ lỗi kiểu "Qufc vffng"."""
     m = p["opts"].get("vi_mode")
+    if _method(p) == "xunity" and p["engine"] != "xunity":
+        return m if m in ("nodau", "en") else "full"     # chữ thiếu dấu đã có font Arial bổ sung
     if m:
         return m
     return "safe" if _font_stuck(p) else "full"
@@ -1823,6 +1881,21 @@ def _apply_do(pid: str, prog) -> dict:
                 if it.get("final"):
                     it["final"] = fontcheck.fit_text(it["final"], mode, have)
         res = {}
+        method = _method(p)
+        prev = p.get("applied_method") or ("files" if p.get("applied") else None)
+        if method == "xunity" and p["engine"] != "xunity":
+            ur = _unity_root(p)
+            if prev == "files":
+                prog("Đang trả các file game đã sửa trước đây về bản gốc…")
+                _restore_files(p)
+            st = xunity.install(ur, p["id"], p.get("lang") or "en", p["opts"].get("xu_font") or "fallback", prog)
+            prog("Đang ghi bản dịch cho XUnity…")
+            res = xunity.apply(ur, final)
+            res["xunity"] = {"il2cpp": st.get("il2cpp"), "new": bool(st.get("new_install"))}
+            return _applied(pid, mode, method, res, p)
+        if method == "files" and prev == "xunity":
+            prog("Đang gỡ XUnity (đổi sang sửa thẳng file)…")
+            xunity.uninstall(_unity_root(p))
         prog("Đang ghi bản dịch…")
         if p["engine"] == "renpy":
             res = apply_renpy(root, final, p["opts"])
@@ -1856,12 +1929,17 @@ def _apply_do(pid: str, prog) -> dict:
         raise HTTPException(400, str(e))
     except PermissionError as e:
         raise perm_error(Path(p.get("groot") or root), err=e)
+    return _applied(pid, mode, _method(p), res, p)
+
+
+def _applied(pid: str, mode: str, method: str | None, res: dict, p: dict) -> dict:
     with _lock:
-        p = _load(pid)
-        p["applied"] = time.time()
-        p["applied_mode"] = mode
-        _save(p)
-    return {**res, "engine": p["engine"], "mode": mode}
+        q = _load(pid)
+        q["applied"] = time.time()
+        q["applied_mode"] = mode
+        q["applied_method"] = method or "files"
+        _save(q)
+    return {**res, "engine": p["engine"], "mode": mode, "method": method}
 
 
 @router.post("/{pid}/restore")
@@ -1876,11 +1954,22 @@ def restore(pid: str):
         p = _load(pid)
         p["applied"] = None
         p["applied_mode"] = "en"
+        p.pop("applied_method", None)
         _save(p)
     return {"ok": True, "files": n}
 
 
 def _restore_do(p: dict) -> int:
+    n = 0
+    if p["engine"] != "xunity" and (p.get("applied_method") == "xunity" or _method(p) == "xunity"):
+        ur = _unity_root(p)
+        if ur:
+            n += xunity.uninstall(ur)          # gỡ đúng các file app đã thêm (BepInEx, XUnity, bản dịch)
+    return n + _restore_files(p)
+
+
+def _restore_files(p: dict) -> int:
+    """Trả các file game app đã sửa thẳng (bảng chữ, file chữ, font) về bản sao lưu."""
     root = Path(p["root"])
     n = 0
     if p.get("extra"):
