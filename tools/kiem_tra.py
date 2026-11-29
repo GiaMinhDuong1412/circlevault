@@ -33,7 +33,8 @@ def kiem_python():
 
 def kiem_js():
     node = shutil.which("node")
-    files = sorted((ROOT / "frontend" / "js").glob("*.js")) + sorted((ROOT / "desktop" / "src").glob("*.js")) + sorted((ROOT / "backend" / "extension").glob("*.js"))
+    files = sorted((ROOT / "frontend" / "js").glob("*.js")) + sorted((ROOT / "desktop" / "src").glob("*.js")) + sorted((ROOT / "backend" / "extension").glob("*.js")) \
+        + sorted((ROOT / "studio" / "src").glob("*.js")) + sorted((ROOT / "studio" / "web").rglob("*.js"))
     if not node:
         print("(bỏ qua kiểm tra JS: không có node)")
         return
@@ -61,6 +62,15 @@ def kiem_html():
         for ref in re.findall(r'src="([\w.-]+\.js)"', shell):
             if not (ROOT / "desktop" / "src" / ref).exists():
                 loi.append(f"desktop/src/{page} trỏ tới {ref} nhưng không có file")
+    for page in ("screen.html", "region.html", "splash.html"):                                 # cửa sổ riêng của Việt Hóa Studio
+        shell = (ROOT / "studio" / "src" / page).read_text(encoding="utf-8")
+        for ref in re.findall(r'src="([\w.-]+\.js)"', shell):
+            if not (ROOT / "studio" / "src" / ref).exists():
+                loi.append(f"studio/src/{page} trỏ tới {ref} nhưng không có file")
+    sw = (ROOT / "studio" / "web" / "index.html").read_text(encoding="utf-8")            # giao diện Việt Hóa Studio
+    for ref in re.findall(r'(?:src|href)="/static/([^"]+)"', sw):
+        if not (ROOT / "studio" / "web" / ref).exists():
+            loi.append(f"studio/web/index.html trỏ tới /static/{ref} nhưng không có studio/web/{ref}")
     ids = re.findall(r'id="([^"]+)"', html)
     trung = {i for i in ids if ids.count(i) > 1}
     if trung:
@@ -77,12 +87,22 @@ def kiem_desktop():
         loi.append(f"desktop/package.json: {e}")
     if not (ROOT / "desktop" / "build" / "icon.ico").exists():
         loi.append("Thiếu desktop/build/icon.ico")
+    try:                                    # Việt Hóa Studio: chung Release với CircleVault, kênh cập nhật riêng "studio"
+        pkg = json.loads((ROOT / "studio" / "package.json").read_text(encoding="utf-8"))
+        pub = pkg["build"]["publish"][0]
+        if pub["repo"] != "circlevault-releases" or pub.get("channel") != "studio":
+            loi.append("studio/package.json: publish phải là circlevault-releases, channel studio")
+    except (OSError, ValueError, KeyError) as e:
+        loi.append(f"studio/package.json: {e}")
+    if not (ROOT / "studio" / "build" / "icon.ico").exists():
+        loi.append("Thiếu studio/build/icon.ico")
 
 
 def kiem_url_la():
     """Đường dẫn API phải tương đối (/api/…); bắt lỗi công cụ soạn mã tự đổi '/api/…' thành địa chỉ ngoài."""
     for f in [*ROOT.joinpath("frontend").rglob("*.js"), *ROOT.joinpath("frontend").rglob("*.html"),
-              *ROOT.joinpath("backend", "app").rglob("*.py"), *ROOT.joinpath("desktop", "src").rglob("*.js")]:
+              *ROOT.joinpath("backend", "app").rglob("*.py"), *ROOT.joinpath("desktop", "src").rglob("*.js"),
+              *ROOT.joinpath("studio", "src").rglob("*.js"), *ROOT.joinpath("studio", "web").rglob("*.*")]:
         if "vendor" in f.parts:
             continue
         txt = f.read_text(encoding="utf-8", errors="ignore")

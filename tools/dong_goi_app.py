@@ -3,6 +3,7 @@
 GitHub Actions gọi khi merge vào main (và khi kiểm tra nhánh); chạy tay được.
 
     python tools/dong_goi_app.py [--ra desktop/res] [--khong-python] [--khong-cong-cu]
+    python tools/dong_goi_app.py --studio --ra studio/res      (Việt Hóa Studio: giao diện studio/web → app/web, không cần ffmpeg/Deno)
 
 Tạo trong thư mục --ra:
   app/backend/   mã backend (app/*.py, requirements.txt)
@@ -34,7 +35,7 @@ def tai(url: str) -> bytes:
         return r.read()
 
 
-def chep_ma(app: Path) -> int:
+def chep_ma(app: Path, studio: bool = False) -> int:
     shutil.rmtree(app, ignore_errors=True)
     n = 0
     for p in sorted((ROOT / "backend" / "app").glob("*.py")):
@@ -53,9 +54,10 @@ def chep_ma(app: Path) -> int:
         f.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(p, f)
         n += 1
-    for p in sorted((ROOT / "frontend").rglob("*")):
+    web, dst = (ROOT / "studio" / "web", "web") if studio else (ROOT / "frontend", "frontend")
+    for p in sorted(web.rglob("*")):
         if p.is_file():
-            f = app / "frontend" / p.relative_to(ROOT / "frontend")
+            f = app / dst / p.relative_to(web)
             f.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(p, f)
             n += 1
@@ -102,16 +104,19 @@ def main() -> int:
     ap.add_argument("--ra", default=str(ROOT / "desktop" / "res"))
     ap.add_argument("--khong-python", action="store_true", help="không tải Python nhúng + thư viện")
     ap.add_argument("--khong-cong-cu", action="store_true", help="không tải ffmpeg / Deno")
+    ap.add_argument("--studio", action="store_true", help="đóng gói cho Việt Hóa Studio (studio/) – không cần ffmpeg/Deno")
     a = ap.parse_args()
     ra = Path(a.ra)
-    print("Mã:", ra / "app", f"({chep_ma(ra / 'app')} file)", flush=True)
+    print("Mã:", ra / "app", f"({chep_ma(ra / 'app', a.studio)} file)", flush=True)
+    if a.studio:
+        a.khong_cong_cu = True
     if not a.khong_python:
         chuan_bi_python(ra / "python")
     else:
         (ra / "python").mkdir(parents=True, exist_ok=True)
     if not a.khong_cong_cu:
         chuan_bi_cong_cu(ra / "bin")
-    else:
+    elif not a.studio:
         (ra / "bin").mkdir(parents=True, exist_ok=True)
     return 0
 

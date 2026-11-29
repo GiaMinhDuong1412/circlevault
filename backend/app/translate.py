@@ -981,6 +981,9 @@ def _safe(name: str) -> str:
 
 
 def _export_dir() -> Path:
+    if os.environ.get("CV_STUDIO"):                      # Việt Hóa Studio: không có ổ lưu trữ – xuất vào Tài liệu
+        docs = Path.home() / "Documents"
+        return (docs if docs.is_dir() else Path.home()) / "Viet Hoa Studio"
     cfg = config.load()
     disk = storage.pick_disk(cfg, "comic")
     return Path(disk["root"]) / "Truyen dich" if disk else config.DATA / "translate" / "exports"

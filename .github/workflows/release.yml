@@ -1,5 +1,6 @@
 # Mỗi lần merge (push) vào main: kiểm tra → build app CircleVault (Electron + Python nhúng + ffmpeg + Deno)
-# → chạy thử --smoke → tạo Release "v<năm>.<tháng>.<số lần chạy>"
+# + app Việt Hóa Studio (studio/, dùng chung Python nhúng) → chạy thử --smoke → tạo Release "v<năm>.<tháng>.<số lần chạy>"
+# chứa bộ cài của CẢ HAI app (CircleVault: latest.yml, Studio: studio.yml – kênh cập nhật riêng)
 #   - ở repo này (private), và
 #   - ở repo public GiaMinhDuong1412/circlevault-releases: app trên máy người dùng kiểm tra và tải bản mới ở đó, KHÔNG cần token
 #     (cần secret RELEASES_TOKEN_CIRCLEVAULT của repo này: token có quyền Contents: Read and write trên repo public đó) – giống AQ Auto Test.
@@ -81,6 +82,47 @@ jobs:
           }
           "Chạy thử: OK"
 
+      # ---------- Việt Hóa Studio (lỗi ở đây không chặn bản CircleVault) ----------
+      - name: Build Việt Hóa Studio
+        id: studio
+        continue-on-error: true
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          python tools/dong_goi_app.py --studio --ra studio/res --khong-python
+          cp -r desktop/res/python studio/res/python
+          cd studio
+          npm version "${{ steps.ver.outputs.ver }}" --no-git-tag-version --allow-same-version
+          npm install --no-audit --no-fund
+          npx electron-builder --win --x64 --publish never
+          ls -la dist
+          cat dist/studio.yml
+
+      - name: Chạy thử Việt Hóa Studio (--smoke)
+        id: studio_smoke
+        if: steps.studio.outcome == 'success'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "studio/dist/win-unpacked/VietHoaStudio.exe" -ArgumentList "--smoke" -PassThru
+          if (-not $p.WaitForExit(150000)) { $p.Kill(); Write-Error "Chạy thử quá 150 giây"; exit 1 }
+          if ($p.ExitCode -ne 0) {
+            Get-ChildItem "$env:TEMP" -Filter "viethoa-smoke-*" -Directory | ForEach-Object { Get-Content (Join-Path $_.FullName "nhat-ky.txt") -ErrorAction SilentlyContinue }
+            Write-Error "Chạy thử Việt Hóa Studio thất bại (mã $($p.ExitCode))"; exit 1
+          }
+          "Chạy thử Việt Hóa Studio: OK"
+
+      - name: Gom file phát hành
+        run: |
+          mkdir -p out
+          cp desktop/dist/*.exe desktop/dist/*.blockmap desktop/dist/latest.yml out/
+          if [ "${{ steps.studio_smoke.outcome }}" = "success" ]; then
+            cp studio/dist/*.exe studio/dist/*.blockmap studio/dist/studio.yml out/
+          else
+            echo "::warning::Bản Việt Hóa Studio không build / chạy thử được – Release này chỉ có CircleVault."
+          fi
+          ls -la out
+
       - name: Ghi chú phiên bản
         run: |
           V="${{ steps.ver.outputs.ver }}"
@@ -102,6 +144,9 @@ jobs:
             echo
             echo "Đã kèm sẵn ffmpeg và Deno, không cần cài thêm gì. Đã cài rồi thì app tự báo khi có bản mới: bấm **Cập nhật** ở góc trên."
             echo
+            echo "**Việt Hóa Studio** (app dịch riêng – Việt hóa game, truyện tranh, truyện chữ, dịch màn hình game):"
+            echo "- \`VietHoaStudio-Setup-$V.exe\`: bộ cài (tự cập nhật) · \`VietHoaStudio-Portable-$V.exe\`: chạy ngay"
+            echo
             echo "**Điện thoại Android:** \`CircleVault-Android.apk\` (có sau bản Windows vài phút). Mở link này trên điện thoại để tải bản mới nhất:"
             echo "https://github.com/$PUBLIC_REPO/releases/latest/download/CircleVault-Android.apk"
           } > pub-notes.md
@@ -112,7 +157,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           V="${{ steps.ver.outputs.ver }}"
-          gh release create "v$V" desktop/dist/*.exe desktop/dist/*.blockmap desktop/dist/latest.yml \
+          gh release create "v$V" out/* \
             --title "CircleVault $V" --notes-file notes.md --target "$GITHUB_SHA"
 
       - name: Phát hành sang repo public (để app tự cập nhật)
@@ -121,7 +166,7 @@ jobs:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN_CIRCLEVAULT }}
         run: |
           V="${{ steps.ver.outputs.ver }}"
-          gh release create "v$V" desktop/dist/*.exe desktop/dist/*.blockmap desktop/dist/latest.yml \
+          gh release create "v$V" out/* \
             -R "$PUBLIC_REPO" --title "CircleVault $V" --notes-file pub-notes.md --latest
 
       - name: Nhắc cấu hình repo public
