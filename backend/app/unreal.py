@@ -7,6 +7,8 @@
 3. Áp dụng = tạo file mod `Content/Paks/~mods/zz_CircleVault_VI_P.pak` chứa .locres đã dịch, đúng đường dẫn gốc (đuôi `_P` =
    bản vá, được ưu tiên hơn pak gốc). KHÔNG sửa pak gốc của game. Khôi phục = xóa file mod đó. .locres để rời (không trong pak)
    thì ghi đè tại chỗ, bản gốc sao lưu ở `CircleVault-ban-goc/`.
+   Game có file chữ ký `.sig` cạnh pak (pak được ký) thì mod phải kèm `zz_CircleVault_VI_P.sig` – chép từ một .sig gốc, như nhóm
+   Việt hóa vẫn làm; thiếu file này game bỏ qua pak mod.
 Định dạng theo mã nguồn repak (trumank/repak) và UnrealLocres (akintos/UnrealLocres).
 """
 from __future__ import annotations
@@ -564,7 +566,32 @@ def apply(root: Path, final: list[dict], sources: list[dict], key: bytes | None)
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_bytes(write_pak(files_map, common, m["version"]))
         files += 1
+        copy_sig(out)
     return {"texts": texts, "files": files}
+
+
+def copy_sig(mod: Path) -> None:
+    """Pak gốc có chữ ký (.sig) → chép một .sig gốc thành <tên mod>.sig cạnh pak mod (game bỏ qua pak thiếu .sig)."""
+    sig = _orig_sig(mod.parent.parent)
+    if sig:
+        mod.with_suffix(".sig").write_bytes(sig.read_bytes())
+
+
+def drop_sig(mod: Path) -> None:
+    s = mod.with_suffix(".sig")
+    if s.is_file():
+        s.unlink()
+
+
+def _orig_sig(paks: Path) -> Path | None:
+    """File .sig gốc của game trong Content/Paks (không tính ~mods) – ưu tiên cạnh pak lớn nhất."""
+    sigs = [p for p in paks.glob("*.sig") if p.is_file()]
+    if not sigs:
+        return None
+    def size(p: Path) -> int:
+        pk = p.with_suffix(".pak")
+        return pk.stat().st_size if pk.is_file() else 0
+    return max(sigs, key=size)
 
 
 def restore(root: Path, sources: list[dict]) -> int:
@@ -574,6 +601,7 @@ def restore(root: Path, sources: list[dict]) -> int:
         if f.is_file():
             f.unlink()
             n += 1
+        drop_sig(f)
     for s in sources:
         if s["where"] == "loose":
             b = root / "CircleVault-ban-goc" / s["rel"]

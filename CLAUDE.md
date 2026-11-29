@@ -104,7 +104,7 @@ thanh cyan, tab vàng, nút xanh lá) – giữ nguyên khi thêm màn hình m�
   - `unreal.py`: Unreal Engine – đọc .pak v1–v11 (theo repak; zlib/gzip/lz4, AES khi người dùng nhập khóa – `ScanStart.aes`;
     Oodle chưa), lấy `Content/Localization/<Target>/<culture>/*.locres` (locres v0–v3 theo UnrealLocres), dịch, áp dụng = mod
     `Content/Paks/~mods/zz_CircleVault_VI_P.pak` (cùng phiên bản pak gốc, không nén; giống hệt UnrealPak v5–v9), giữ khóa + mã băm.
-    Không sửa pak gốc; Khôi phục = xóa file mod. Thử bằng file mẫu trong repo repak (tests/packs) và UnrealLocres (LocresLibTests/Data).
+    Không sửa pak gốc; Khôi phục = xóa file mod. Pak gốc có `.sig` → `copy_sig` chép một .sig gốc thành `<mod>.sig` (cả mod font), gỡ bằng `drop_sig`. Thử bằng file mẫu trong repo repak (tests/packs) và UnrealLocres (LocresLibTests/Data).
   - `novel.py`: truyện chữ (.txt/.epub không DRM/.html/.md/dán văn bản), tách chương, dịch nền theo lô đoạn (`kind="novel"`,
     SYSTEM_NOVEL), sửa từng đoạn, xuất EPUB3/TXT vào `<ổ truyện>/Truyen dich/`. DATA/translate/novels/<id>/novel.json.
   - `learn.py`: tab Học (`/api/learn/*`, chỉ máy này): môn ielts/ja/zh/ko → mục (`SUBJECTS`) → bộ thẻ (bảng `learn_decks`,

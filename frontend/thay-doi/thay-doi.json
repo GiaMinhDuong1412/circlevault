@@ -2,6 +2,15 @@
   "_huong_dan": "Mỗi lần phát hành: thêm 1 mục MỚI LÊN ĐẦU danh sách (id không trùng). App máy tính và điện thoại hiện cuộn giấy 'Có gì mới' với các mục người dùng chưa xem.",
   "entries": [
     {
+      "id": "2026-11-29-ue-sig",
+      "date": "2026-11-29",
+      "title": "Việt hóa game Unreal: game có file chữ ký .sig đã nhận bản dịch",
+      "items": [
+        "Game Unreal có file .sig cạnh file .pak (pak được ký) trước đây bỏ qua bản dịch của app. Giờ app tự kèm file .sig cho bản dịch và font tiếng Việt, đúng cách các nhóm Việt hóa vẫn làm.",
+        "Khôi phục bản gốc gỡ cả file .sig đã thêm."
+      ]
+    },
+    {
       "id": "2026-11-29-vh-xunity",
       "date": "2026-11-29",
       "title": "Việt hóa game Unity: cách an toàn qua XUnity (không sửa file game)",

@@ -805,6 +805,7 @@ def _apply_unreal(root: Path, ue: dict, src, aes: bytes | None) -> tuple[int, li
         out = (root / gd if gd else root) / "Content" / "Paks" / "~mods" / FONT_MOD
         out.parent.mkdir(parents=True, exist_ok=True)
         config.write_file(out, unreal.write_pak(m["files"], "../../../", m["version"]))
+        unreal.copy_sig(out)
         outs.append(str(out.relative_to(root)).replace("\\", "/"))
     return n, outs
 
@@ -888,6 +889,7 @@ def restore(root: Path, fix: dict) -> int:
     for f in fix.get("files") or []:
         if f.endswith(FONT_MOD) and (root / f).is_file():
             (root / f).unlink()
+            unreal.drop_sig(root / f)
             n += 1
     return n
 
