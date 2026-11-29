@@ -4,6 +4,8 @@ Bộ dịch:
 - `google`: Google Dịch bản web miễn phí (không cần khóa, chất lượng vừa phải, dịch từng câu riêng lẻ).
 - `claude`: Claude AI (cần API key của người dùng): dịch theo ngữ cảnh cả trang, xưng hô tự nhiên, có thể gửi kèm ảnh trang
   để AI nhìn nhân vật/tình huống và sửa lỗi nhận diện chữ.
+- `local`: mô hình chạy trên chính máy này qua máy chủ kiểu OpenAI (LM Studio, Ollama, llama.cpp – mặc định LM Studio
+  http://127.0.0.1:1234/v1): miễn phí, không cần mạng; cùng câu lệnh/định dạng JSON như Claude (`local_json`), không gửi ảnh.
 Kết quả dịch được nhớ trong bảng `translations` (không dịch lại câu đã dịch, không tốn thêm tiền).
 
 Truyện: DATA/translate/books/<id>/{book.json, pages/0001.jpg…}. Chạy nền từng trang: nhận diện chữ → dịch → lưu.
@@ -52,7 +54,10 @@ MODELS = {"claude-opus-5-5": "Claude Opus 5.5 – dịch hay nhất (mặc đị
           "claude-haiku-5-5": "Claude Haiku 5.5 – rẻ nhất, hợp dịch game liên tục"}
 LANGS = {"en": "tiếng Anh", "ja": "tiếng Nhật", "ko": "tiếng Hàn", "zh-CN": "tiếng Trung", "auto": "tự nhận"}
 DEFAULTS = {"engine": "google", "claude_key": "", "claude_model": "claude-opus-5-5", "send_image": True,
-            "source": "en", "glossary": "", "style": "", "font": "auto"}
+            "source": "en", "glossary": "", "style": "", "font": "auto",
+            "local_url": "http://127.0.0.1:1234/v1", "local_model": ""}
+ENGINES = ("google", "claude", "local")
+AI_ENGINES = ("claude", "local")          # bộ dịch hiểu câu lệnh + ngữ cảnh (dịch theo lô, lọc câu, viết bối cảnh)
 _lock = threading.Lock()
 
 
@@ -82,6 +87,8 @@ class SettingsIn(BaseModel):
     glossary: str | None = None
     style: str | None = None
     font: str | None = None
+    local_url: str | None = None
+    local_model: str | None = None
 
 
 @router.get("/settings")
@@ -93,9 +100,13 @@ def get_settings():
 def put_settings(body: SettingsIn):
     s = settings()
     for k, v in body.model_dump(exclude_none=True).items():
-        s[k] = v.strip() if isinstance(v, str) and k in ("claude_key", "claude_model", "engine", "source") else v
-    if s["engine"] not in ("google", "claude"):
+        s[k] = v.strip() if isinstance(v, str) and k in ("claude_key", "claude_model", "engine", "source", "local_url", "local_model") else v
+    if s["engine"] not in ENGINES:
         raise HTTPException(400, "Bộ dịch không hợp lệ.")
+    s["local_url"] = (s.get("local_url") or DEFAULTS["local_url"]).rstrip("/")
+    if not re.match(r"^https?://[^\s/]+(/[^\s]*)?$", s["local_url"]):
+        raise HTTPException(400, "Địa chỉ máy chủ mô hình phải dạng http://127.0.0.1:1234/v1")
+    s["local_model"] = (s.get("local_model") or "")[:200]
     if s["claude_model"] not in MODELS:
         s["claude_model"] = DEFAULTS["claude_model"]
     if s["source"] not in LANGS:
@@ -119,9 +130,11 @@ def glossary(s: dict) -> list[tuple[str, str]]:
 
 # ------------------------------------------------------------------ bộ nhớ dịch
 def _cache_key(s: dict, text: str) -> str:
-    sig = s["engine"] + "|" + (s["claude_model"] if s["engine"] == "claude" else "") + "|" + s["source"] + "|" \
-        + s.get("glossary", "") + "|" + (s.get("style", "") if s["engine"] == "claude" else "") \
-        + ("|" + s["_sig"] if s.get("_sig") and s["engine"] == "claude" else "")
+    ai = s["engine"] in AI_ENGINES
+    model = s["claude_model"] if s["engine"] == "claude" else s.get("local_model", "") if s["engine"] == "local" else ""
+    sig = s["engine"] + "|" + model + "|" + s["source"] + "|" \
+        + s.get("glossary", "") + "|" + (s.get("style", "") if ai else "") \
+        + ("|" + s["_sig"] if s.get("_sig") and ai else "")
     return hashlib.sha1((sig + "\0" + text).encode("utf-8")).hexdigest()
 
 
@@ -349,7 +362,10 @@ def usage(tag: str | None = None) -> dict:
 
 def claude_json(s: dict, system: str, content: list[dict], schema: dict, effort: str = "medium",
                 max_tokens: int = 16000) -> dict:
-    """Gọi Claude với structured output (JSON theo schema), đổi lỗi API thành TranslateError dễ hiểu."""
+    """Gọi Claude với structured output (JSON theo schema), đổi lỗi API thành TranslateError dễ hiểu.
+    Bộ dịch `local` (LM Studio…) dùng cùng câu lệnh + schema qua `local_json`."""
+    if s.get("engine") == "local":
+        return local_json(s, system, content, schema, max_tokens)
     try:
         import anthropic
     except ImportError as e:
@@ -393,6 +409,81 @@ def claude_json(s: dict, system: str, content: list[dict], schema: dict, effort:
     except ValueError:
         raise TranslateError("Claude trả kết quả không đúng định dạng. Thử dịch lại.")
 
+# ------------------------------------------------------------------ mô hình chạy trên máy (LM Studio / Ollama / llama.cpp)
+def _local_req(s: dict, path: str, body: dict | None = None, timeout: float = 600):
+    url = (s.get("local_url") or DEFAULTS["local_url"]).rstrip("/") + path
+    req = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"content-type": "application/json", "authorization": "Bearer lm-studio"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as e:
+        msg = e.read().decode("utf-8", "replace")[:300]
+        raise TranslateError(f"Máy chủ mô hình báo lỗi {e.code}: {msg}")
+    except (urllib.error.URLError, OSError) as e:
+        raise TranslateError("Không kết nối được máy chủ mô hình trên máy (" + url.split("/v1")[0] + "). Mở LM Studio → "
+                             "tab Developer → Start Server, và tải sẵn một mô hình.") from e
+    except ValueError:
+        raise TranslateError("Máy chủ mô hình trả dữ liệu lạ – kiểm tra lại địa chỉ.")
+
+
+def local_models(s: dict) -> list[str]:
+    data = _local_req(s, "/models", timeout=8)
+    return [m.get("id") for m in data.get("data") or [] if isinstance(m, dict) and m.get("id")
+            and "embed" not in m["id"].lower()]
+
+
+def _json_loose(text: str):
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
+    m = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
+    if m:
+        text = m.group(1)
+    try:
+        return json.loads(text)
+    except ValueError:
+        a, b = text.find("{"), text.rfind("}")
+        if a >= 0 and b > a:
+            return json.loads(text[a:b + 1])
+        raise
+
+
+def local_json(s: dict, system: str, content: list[dict], schema: dict, max_tokens: int = 16000) -> dict:
+    model = s.get("local_model") or ""
+    if not model:
+        ms = local_models(s)
+        if not ms:
+            raise TranslateError("LM Studio chưa nạp mô hình nào. Tải và nạp một mô hình (vd translategemma, Qwen) rồi thử lại.")
+        model = ms[0]
+    text = "\n\n".join(b.get("text", "") for b in content if b.get("type") == "text")
+    body = {"model": model, "temperature": 0.2, "max_tokens": max_tokens, "stream": False,
+            "messages": [{"role": "system", "content": system + "\n\nChỉ trả về JSON đúng schema, không viết gì thêm."},
+                         {"role": "user", "content": text}],
+            "response_format": {"type": "json_schema", "json_schema": {"name": "ket_qua", "strict": True, "schema": schema}}}
+    try:
+        data = _local_req(s, "/chat/completions", body)
+    except TranslateError as e:
+        if "400" not in str(e) and "response_format" not in str(e):
+            raise
+        body.pop("response_format")          # máy chủ không hỗ trợ JSON schema: nhờ câu lệnh
+        data = _local_req(s, "/chat/completions", body)
+    try:
+        msg = data["choices"][0]["message"]
+        return _json_loose(msg.get("content") or "")
+    except (KeyError, IndexError, TypeError, ValueError):
+        raise TranslateError("Mô hình trên máy trả kết quả không đúng định dạng. Thử mô hình khác hoặc dịch lại.")
+
+
+@router.get("/local/models")
+def api_local_models(url: str | None = None):
+    s = settings()
+    if url:
+        s = {**s, "local_url": url.rstrip("/")}
+    try:
+        return {"models": local_models(s)}
+    except TranslateError as e:
+        raise HTTPException(424, str(e))
+
+
 def _mime(data: bytes) -> str:
     if data[:8] == b"\x89PNG\r\n\x1a\n":
         return "image/png"
@@ -423,7 +514,7 @@ def translate_texts(texts: list[str], s: dict | None = None, image: bytes | None
     have = _cache_get(list(set(keys)))
     todo = list(dict.fromkeys(t for t, k in zip(texts, keys) if k not in have and t.strip()))
     if todo:
-        if s["engine"] == "claude":
+        if s["engine"] in AI_ENGINES:
             speaker = {t: w for t, w in zip(texts, who or []) if w}
             note = {t: n for t, n in zip(texts, notes or []) if n}
             res = []

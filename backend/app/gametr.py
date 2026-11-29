@@ -1260,7 +1260,7 @@ REVIEWING: set[str] = set()             # dự án đang được Claude lọc (
 def review(pid: str):
     """Đánh dấu câu không phải chữ hiển thị: luật của app (ngay) + nhờ Claude Haiku (chạy nền, tiến độ ở p["review"])."""
     s = translate.settings()
-    has_key = bool(s.get("claude_key") or os.environ.get("ANTHROPIC_API_KEY"))
+    has_key = s.get("engine") == "local" or bool(s.get("claude_key") or os.environ.get("ANTHROPIC_API_KEY"))
     with _lock:
         p = _load(pid)
         rv = p.get("review") or {}
@@ -1281,7 +1281,7 @@ def review(pid: str):
         _save(p)
     if has_key:
         REVIEWING.add(pid)
-        threading.Thread(target=applog.wrap("Việt hóa game: lọc câu (Claude Haiku)", _review_run, pid, todo, s, game=p.get("name")),
+        threading.Thread(target=applog.wrap("Việt hóa game: lọc câu (" + ("mô hình trên máy" if s.get("engine") == "local" else "Claude Haiku") + ")", _review_run, pid, todo, s, game=p.get("name")),
                          daemon=True, name="gametr-review").start()
     return _summary(p)
 
@@ -1428,7 +1428,7 @@ def auto_brief(pid: str):
     """Claude đọc mẫu chữ của game rồi viết bối cảnh + thuật ngữ (người dùng sửa lại được)."""
     p = _load(pid)
     s = translate.settings()
-    if not (s.get("claude_key") or os.environ.get("ANTHROPIC_API_KEY")):
+    if s.get("engine") != "local" and not (s.get("claude_key") or os.environ.get("ANTHROPIC_API_KEY")):
         raise HTTPException(400, "Cần API key của Claude (Cài đặt bộ dịch). Không có thì tự ghi bối cảnh vào ô bên dưới.")
     tok = translate.USAGE_TAG.set(f"game:{pid}")
     try:

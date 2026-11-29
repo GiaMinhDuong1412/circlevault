@@ -169,7 +169,7 @@ def _gloss_claude(subject: str, cards: list[dict], s: dict) -> dict[int, dict]:
 
 def _gloss(subject: str, cards: list[dict]) -> dict[int, dict]:
     s = translate.settings()
-    if s.get("engine") == "claude":
+    if s.get("engine") in translate.AI_ENGINES:
         out = {}
         for i in range(0, len(cards), 40):
             out.update(_gloss_claude(subject, cards[i:i + 40], s))

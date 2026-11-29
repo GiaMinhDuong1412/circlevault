@@ -327,7 +327,7 @@ def serve(pid: str, text: str) -> PlainTextResponse:
             p["seen_at"] = time.time()
             g._save(p)
     s = translate.settings()
-    if s.get("engine") == "claude":          # mỗi câu một lượt Claude thì chậm và tốn: khi chơi dùng Google, Claude dịch lại sau
+    if s.get("engine") == "claude":          # (bộ dịch trên máy giữ nguyên – nhanh, miễn phí) mỗi câu một lượt Claude thì chậm và tốn: khi chơi dùng Google, Claude dịch lại sau
         s = {**s, "engine": "google"}
     s = {**s, "source": g.TR_LANG.get(p.get("lang") or "en", "auto")}
     try:

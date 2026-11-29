@@ -33,6 +33,7 @@ async function upload(path, file) {
 
 function engineName(s) {
   if (!s) return '';
+  if (s.engine === 'local') return 'Mô hình trên máy' + (s.local_model ? ` (${s.local_model})` : '');
   return s.engine === 'claude' ? (s.models[s.claude_model] || s.claude_model).split(' – ')[0] : 'Google Dịch (miễn phí)';
 }
 
@@ -699,7 +700,7 @@ function renderSettings() {
   const el = $('#trSub');
   el.innerHTML = `
     <form id="trSet" class="main">
-      <div class="cols2">
+      <div class="cols3">
         <label class="box pcard tr-engine${s.engine === 'google' ? ' on' : ''}">
           <span class="row-between"><h3>Google Dịch</h3><input type="radio" name="engine" value="google" ${s.engine === 'google' ? 'checked' : ''}></span>
           <span class="badge" style="background:var(--green)">Miễn phí</span>
@@ -710,6 +711,32 @@ function renderSettings() {
           <span class="badge" style="background:var(--yellow)">Cần API key · trả theo lượt dùng</span>
           <span>Dịch cả trang một lúc theo ngữ cảnh: xưng hô tự nhiên, giữ giọng nhân vật, tự sửa chữ nhận diện sai. Gửi kèm ảnh trang để AI nhìn ai đang nói.</span>
         </label>
+        <label class="box pcard tr-engine${s.engine === 'local' ? ' on' : ''}">
+          <span class="row-between"><h3>Mô hình trên máy</h3><input type="radio" name="engine" value="local" ${s.engine === 'local' ? 'checked' : ''}></span>
+          <span class="badge" style="background:var(--cyan)">Miễn phí · không cần mạng</span>
+          <span>Chạy AI ngay trên máy qua LM Studio (hoặc Ollama). Dịch theo ngữ cảnh như Claude nhưng chậm hơn, cần card đồ họa 8 GB trở lên.</span>
+        </label>
+      </div>
+
+      <div class="box pcard" id="trLocal" ${s.engine === 'local' ? '' : 'hidden'}>
+        <h3>Cài đặt mô hình trên máy</h3>
+        <label class="field">Địa chỉ máy chủ
+          <input id="trLUrl" value="${esc(s.local_url || '')}" placeholder="http://127.0.0.1:1234/v1">
+          <small>LM Studio: <code>http://127.0.0.1:1234/v1</code> · Ollama: <code>http://127.0.0.1:11434/v1</code></small>
+        </label>
+        <div class="field">Mô hình
+          <span class="paste-row"><select id="trLModel"><option value="">Tự dùng mô hình đang nạp</option>${s.local_model ? `<option value="${esc(s.local_model)}" selected>${esc(s.local_model)}</option>` : ''}</select>
+          <button class="btn sm" type="button" id="trLTest">Kiểm tra kết nối</button></span>
+        </div>
+        <details class="tr-help"><summary>Cách cài LM Studio</summary>
+          <ol class="steps">
+            <li>Tải LM Studio ở <b>lmstudio.ai</b> rồi cài.</li>
+            <li>Tab tìm kiếm: tải một mô hình dịch, ví dụ <b>translategemma</b> (card 8 GB: bản 4B; card 12 GB trở lên: bản 12B) hoặc <b>Qwen</b>.</li>
+            <li>Tab <b>Developer</b> → nạp mô hình → bật <b>Start Server</b>.</li>
+            <li>Quay lại đây bấm <b>Kiểm tra kết nối</b>, chọn mô hình, Lưu.</li>
+          </ol>
+          <p class="hint">Mô hình nhỏ dịch kém hơn Claude; nên dịch thử vài trăm câu rồi xem lại trước khi dịch cả game.</p>
+        </details>
       </div>
 
       <div class="box pcard" id="trClaude" ${s.engine === 'claude' ? '' : 'hidden'}>
@@ -744,7 +771,7 @@ function renderSettings() {
           <textarea id="trGloss" rows="5" placeholder="Mỗi dòng: chữ gốc = chữ dịch&#10;Straw Hat = Mũ Rơm&#10;Devil Fruit = Trái Ác Quỷ">${esc(s.glossary)}</textarea>
           <small>App luôn dùng đúng các cách dịch này.</small>
         </label>
-        <label class="field">Yêu cầu thêm cho AI (chỉ Claude)
+        <label class="field">Yêu cầu thêm cho AI (Claude / mô hình trên máy)
           <textarea id="trStyle" rows="2" placeholder="Ví dụ: truyện kiếm hiệp, xưng ta – ngươi; giữ nguyên tiếng lóng tiếng Anh">${esc(s.style)}</textarea>
         </label>
         <label class="field">Phông chữ khi xuất CBZ
@@ -758,7 +785,16 @@ function renderSettings() {
   form.querySelectorAll('[name=engine]').forEach(r => r.addEventListener('change', () => {
     form.querySelectorAll('.tr-engine').forEach(c => c.classList.toggle('on', $('input', c).checked));
     $('#trClaude').hidden = form.querySelector('[name=engine]:checked').value !== 'claude';
+    $('#trLocal').hidden = form.querySelector('[name=engine]:checked').value !== 'local';
   }));
+  $('#trLTest').addEventListener('click', async () => {
+    try {
+      const r = await api('/api/translate/local/models?url=' + encodeURIComponent($('#trLUrl').value.trim()));
+      const cur = $('#trLModel').value;
+      $('#trLModel').innerHTML = '<option value="">Tự dùng mô hình đang nạp</option>' + r.models.map(m => `<option value="${esc(m)}" ${m === cur ? 'selected' : ''}>${esc(m)}</option>`).join('');
+      toast(r.models.length ? `Kết nối được – ${r.models.length} mô hình.` : 'Kết nối được nhưng chưa nạp mô hình nào.', r.models.length ? 'ok' : 'err');
+    } catch (err) { toast(err.message, 'err'); }
+  });
   if ($('#trDelKey')) $('#trDelKey').addEventListener('click', async () => {
     if (!confirm('Xóa API key đã lưu?')) return;
     try { await api('/api/translate/settings', {method: 'PUT', body: {claude_key: ''}}); toast('Đã xóa khóa.'); render(); } catch (err) { toast(err.message, 'err'); }
@@ -766,7 +802,8 @@ function renderSettings() {
   form.addEventListener('submit', async e => {
     e.preventDefault();
     const body = {engine: form.querySelector('[name=engine]:checked').value, claude_model: $('#trModel').value, send_image: $('#trImg').checked,
-      source: $('#trSrc').value, glossary: $('#trGloss').value, style: $('#trStyle').value, font: $('#trFont').value};
+      source: $('#trSrc').value, glossary: $('#trGloss').value, style: $('#trStyle').value, font: $('#trFont').value,
+      local_url: $('#trLUrl').value.trim(), local_model: $('#trLModel').value};
     const key = $('#trKey').value.trim();
     if (key) body.claude_key = key;
     if (body.engine === 'claude' && !key && !s.has_key) { toast('Nhập API key của Claude trước (hoặc chọn Google Dịch).', 'err'); return; }
