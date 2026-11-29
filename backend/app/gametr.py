@@ -1232,6 +1232,38 @@ def edit_items(pid: str, body: list[EditIn]):
     return {"ok": True}
 
 
+class SuggestIn(BaseModel):
+    i: int
+    engine: str | None = None        # google | claude | local – để trống = bộ dịch đang chọn
+
+
+@router.post("/{pid}/suggest")
+def suggest(pid: str, body: SuggestIn):
+    """Gợi ý bản dịch cho MỘT câu (khung chi tiết câu ở Việt Hóa Studio): cùng ngữ cảnh + giữ mã như khi dịch cả game,
+    chọn được bộ dịch khác. Không lưu – người dùng bấm "Dùng" thì trang gửi PUT /items."""
+    p = _load(pid)
+    if not 0 <= body.i < len(p["items"]):
+        raise HTTPException(404, "Không có câu này.")
+    it = p["items"][body.i]
+    s = translate.settings()
+    if body.engine in translate.ENGINES:
+        s = {**s, "engine": body.engine}
+    if p.get("lang"):
+        s = {**s, "source": TR_LANG.get(p["lang"], "auto")}
+    txt, codes = protect(it["t"], kind_of(p))
+    ctx, s2 = _context(p, s)
+    tok = translate.USAGE_TAG.set(f"game:{pid}")
+    try:
+        vi = translate.translate_texts([txt], s2, kind="gamefile", context=ctx, who=[it.get("who") or ""],
+                                       notes=[(it.get("ctx") or "")[:60]])[0]
+    except translate.TranslateError as e:
+        raise HTTPException(502, str(e))
+    finally:
+        translate.USAGE_TAG.reset(tok)
+    back = restore_codes(vi, codes) if vi else None
+    return {"vi": back if back is not None else vi, "bad": bool(vi) and back is None, "engine": s2["engine"]}
+
+
 class SkipIn(BaseModel):
     i: int
     skip: bool

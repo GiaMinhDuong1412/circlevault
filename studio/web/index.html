@@ -1,15 +1,43 @@
 <!doctype html>
-<html lang="vi">
+<html lang="vi" data-style="phang" data-theme="tram">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Việt Hóa Studio</title>
+<link rel="stylesheet" href="/static/css/base.css">
+<link rel="stylesheet" href="/static/css/studio.css">
 </head>
-<body style="margin:0;font-family:'Segoe UI',system-ui,sans-serif;background:#fbf9f4;color:#121212">
-<main style="max-width:640px;margin:80px auto;padding:24px;border:2.5px solid #121212;box-shadow:4px 4px 0 #121212;background:#fff">
-  <h1 style="margin-top:0">Việt Hóa Studio</h1>
-  <p>Giao diện đang được dựng theo bản vẽ bạn chọn.</p>
-</main>
-<script>window.VHS = {placeholder: true};</script>
+<body class="vds">
+<div class="vd-app">
+  <nav class="vd-rail" aria-label="Mục chính">
+    <div class="vd-logo" aria-hidden="true">VH</div>
+    <button type="button" class="vd-go" data-go="vh" title="Việt hóa game">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="20" height="12" rx="4"/><path d="M7 11v4M5 13h4"/><circle cx="16" cy="12" r="1"/><circle cx="18" cy="14.5" r="1"/></svg><span>Game</span></button>
+    <button type="button" class="vd-go" data-go="comic" title="Truyện tranh">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h18M12 3v18"/></svg><span>Truyện tranh</span></button>
+    <button type="button" class="vd-go" data-go="novel" title="Truyện chữ">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M8 7h8M8 11h6"/></svg><span>Truyện chữ</span></button>
+    <button type="button" class="vd-go" data-go="vp" title="Gói Việt hóa có sẵn">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg><span>Gói VH</span></button>
+    <button type="button" class="vd-go" data-go="quick" title="Dịch nhanh">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h8M9 4v4M7 8c0 4 3 7 6 8"/><path d="M11 8c-1 3-3 6-6 8"/><path d="M13 20l4-9 4 9M14.5 17h5"/></svg><span>Dịch nhanh</span></button>
+    <button type="button" class="vd-go" data-go="screen" title="Dịch màn hình game (khung nổi)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span>Màn hình</span></button>
+    <div class="vd-rail-gap"></div>
+    <button type="button" class="vd-go" data-go="tools" title="Công cụ Việt hóa">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg><span>Công cụ</span></button>
+    <button type="button" class="vd-go" data-go="settings" title="Cài đặt bộ dịch">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg><span>Cài đặt</span></button>
+  </nav>
+  <main class="vd-main">
+    <div id="trBox" class="main"></div>
+  </main>
+</div>
+<footer class="vd-status" id="vdStatus" aria-live="polite"></footer>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<script src="/static/js/shell.js"></script>
+<script src="/static/js/translate.js"></script>
+<script src="/static/js/tools.js"></script>
+<script>VHS.start();</script>
 </body>
 </html>
