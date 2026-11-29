@@ -487,6 +487,15 @@ def game_dirs(root: Path) -> list[Path]:
     return out
 
 
+def iostore(root: Path) -> bool:
+    """Game dùng IoStore (UE5 / UE4.26+): gói tài nguyên (.uasset) nằm trong .utoc/.ucas; .pak chỉ còn file rời như .locres."""
+    return any(any((gd / "Content" / "Paks").rglob("*.utoc")) for gd in game_dirs(root))
+
+
+IOSTORE_NOTE = ("Game dùng IoStore (.utoc/.ucas – thường là Unreal 5): app đọc được chữ trong file .locres nằm trong .pak; "
+                "chữ nằm trong .uasset đóng gói ở .ucas (DataTable, StringTable) app chưa đọc được – cần retoc/UE4LocalizationsTool.")
+
+
 def find_locres(root: Path, key: bytes | None) -> tuple[list[dict], list[str]]:
     """Mọi .locres trong pak + để rời: [{where: 'pak'|'loose', pak, name, full, target, culture}], cảnh báo."""
     found, warns = [], []

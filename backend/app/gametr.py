@@ -1047,6 +1047,8 @@ def _specials(root: Path, job: dict) -> list[dict]:
                     raw.append({"t": t, "kind": "say" if len(t) > 40 or " " in t.strip() and len(t.split()) > 6 else "ui", "ctx": ctx[:80]})
             except (unreal.UEError, OSError, ValueError, KeyError) as e:
                 warns.append(f"{f['name']}: {e}")
+        if unreal.iostore(root):
+            warns.insert(0, unreal.IOSTORE_NOTE)
         if warns:
             job.setdefault("_warn", []).extend(warns[:6])
         if raw:
