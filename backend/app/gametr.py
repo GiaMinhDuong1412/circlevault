@@ -32,7 +32,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
-from . import applog, config, fontcheck, langscan, translate, unitygame, unityload, unreal, xunity
+from . import applog, config, fontcheck, heapsgame, langscan, translate, unitygame, unityload, unreal, xunity
 
 router = APIRouter(prefix="/api/translate/games", dependencies=[Depends(translate._local_only)])
 GAMES = config.DATA / "translate" / "games"
@@ -58,11 +58,13 @@ CODES = {
     "unity": re.compile(r"\{[^{}]*\}|<[^<>]+>|%[sd]"),
     # file chữ bất kỳ (JSON/CSV/XML/.ks…): {0} <b> %s %1$s [p] \n $var
     "generic": langscan.GENERIC_CODES,
+    # Heaps / Dead Cells (gettext): ::name:: ::nb:: + mã chung
+    "heaps": re.compile(r"::[\w.]+::|" + langscan.GENERIC_CODES.pattern),
 }
 
 
 def code_kind(engine: str) -> str:
-    return engine if engine in ("renpy", "unity", "generic") else "rpg"
+    return engine if engine in ("renpy", "unity", "generic", "heaps") else "rpg"
 
 
 def kind_of(p: dict) -> str:
@@ -886,7 +888,8 @@ def detect(path: Path) -> tuple[str, Path]:
 
 
 ENGINE_NAMES = {"renpy": "Ren'Py", "rpgmv": "RPG Maker MV", "rpgmz": "RPG Maker MZ", "unity": "Unity", "files": "File chữ",
-                "xunity": "Unity · dịch khi chơi", "unreal": "Unreal Engine"}
+                "xunity": "Unity · dịch khi chơi", "unreal": "Unreal Engine",
+                "heaps": "Heaps / HashLink (Dead Cells…)"}
 
 
 def _proj_dir(pid: str) -> Path:
@@ -957,7 +960,9 @@ def _summary(p: dict) -> dict:
             "xunity": ({**(p.get("xunity") or {}), "installed": bool((xunity.detect(Path(p["root"])) or {}).get("xunity"))}
                        if p["engine"] == "xunity" else None), "seen_at": p.get("seen_at"),
             "method": _method(p), "applied_method": p.get("applied_method") or ("files" if p.get("applied") else None),
-            "xu_font": p["opts"].get("xu_font") or "fallback"}
+            "xu_font": p["opts"].get("xu_font") or "fallback",
+            "heaps": ({"langs": (p.get("heaps") or {}).get("langs") or [], "slot": p["opts"].get("heaps_slot")}
+                      if p["engine"] == "heaps" else None)}
 
 
 def estimate(chars: int, n: int = 0, ctx_chars: int = 0) -> dict:
@@ -1010,6 +1015,17 @@ def _specials(root: Path, job: dict) -> list[dict]:
             except GameError as e:
                 job.setdefault("_warn", []).append(str(e))
             return out
+    if heapsgame.is_heaps(root):
+        job["text"] = "Đang mở res.pak (Heaps / HashLink)…"
+        try:
+            raw, info = heapsgame.scan(root)
+            h = info["heaps"]
+            add("heaps", "heaps", f"Chữ gettext trong res.pak ({len(h['sources'])} file ngôn ngữ: {', '.join(h['langs'][:8])})", "heaps",
+                root, raw, info, [])
+            job.setdefault("_warn", []).extend(h.get("warnings") or [])
+        except heapsgame.HeapsError as e:
+            job.setdefault("_warn", []).append("Heaps / HashLink (Dead Cells…): " + str(e) + " Gửi Nhật ký để sửa, hoặc dùng Dịch màn hình game.")
+        return out
     if unreal.game_dirs(root):
         job["text"] = "Đang mở file .pak của Unreal Engine…"
         try:
@@ -1136,7 +1152,7 @@ def create(body: ScanIn):
         raise HTTPException(400, (hints[0] if hints else "Không tìm thấy file chữ nào trong thư mục này.")
                             + " Có gói Việt hóa của nhóm dịch thì dùng 'Cài gói Việt hóa có sẵn'; không thì dùng Dịch màn hình game.")
     groot = Path(res["root"])
-    special = next((s for s in chosen if s["kind"] in ("renpy", "rpg", "unity-loc", "locres")), None)
+    special = next((s for s in chosen if s["kind"] in ("renpy", "rpg", "unity-loc", "locres", "heaps")), None)
     extra = [{k: v for k, v in s.items() if k not in ("sample",)} for s in chosen if s["kind"] in ("file", "textasset", "mono")]
     info = (job.get("_infos") or {}).get(special["id"], {}) if special else {}
     seen: set[str] = set()
@@ -1153,7 +1169,8 @@ def create(body: ScanIn):
                 continue
             seen.add(key)
             row = {"t": t, "kind": it["kind"], "ctx": it.get("ctx", ""), "who": it.get("who", ""), "vi": None}
-            why = langscan.suspect(t, it.get("ctx", "")) if engine in ("files", "unity", "unreal") or s["kind"] in ("file", "textasset", "mono") else None
+            st = re.sub(r"::[\w.]+::", "N", t) if engine == "heaps" else t       # ::nb:: của Dead Cells là mã, không phải câu lỗi
+            why = langscan.suspect(st, it.get("ctx", "")) if engine in ("files", "unity", "unreal", "heaps") or s["kind"] in ("file", "textasset", "mono") else None
             if why:
                 row.update(skip=True, skip_by="auto", why=why)
             items.append(row)
@@ -1173,6 +1190,9 @@ def create(body: ScanIn):
         p["unity"] = info["unity"]
     if special and special["engine"] == "unreal":
         p["unreal"] = info["unreal"]
+    if special and special["engine"] == "heaps":
+        p["heaps"] = info["heaps"]
+        p["opts"]["heaps_slot"] = info["heaps"]["slot"]
     _save(p)
     return {**_summary(p), "estimate": _est(p)}
 
@@ -1408,6 +1428,7 @@ class OptsIn(BaseModel):
     vi_mode: str | None = None        # font game thiếu dấu: full | safe | nodau | en
     method: str | None = None         # game Unity: xunity (không sửa file game) | files (sửa thẳng file)
     xu_font: str | None = None        # cách XUnity: fallback | override | none
+    heaps_slot: str | None = None     # game Heaps: ghi tiếng Việt vào chỗ ngôn ngữ này (fr, de…)
 
 
 @router.patch("/{pid}")
@@ -1423,6 +1444,9 @@ def set_opts(pid: str, body: OptsIn):
             elif k == "method":
                 if v in METHODS:
                     p["opts"]["method"] = v
+            elif k == "heaps_slot":
+                if v in ((p.get("heaps") or {}).get("langs") or []):
+                    p["opts"]["heaps_slot"] = v
             elif k == "xu_font":
                 if v in xunity.FONTS:
                     p["opts"]["xu_font"] = v
@@ -1954,6 +1978,8 @@ def _apply_do(pid: str, prog) -> dict:
         elif p["engine"] == "unreal":
             u = p.get("unreal") or {}
             res = unreal.apply(root, final, u.get("sources") or [], unreal.parse_key(u.get("aes")))
+        elif p["engine"] == "heaps":
+            res = heapsgame.apply(root, final, p, p["opts"].get("heaps_slot"))
         elif p["engine"] not in ("files", "unreal"):
             res = apply_rpg(root, final, p["opts"])
         if p.get("extra"):
@@ -1972,7 +1998,7 @@ def _apply_do(pid: str, prog) -> dict:
                 res["fonts"] = res.get("fonts", 0) + fr["fonts"]
                 if fr["errors"]:
                     res["errors"] = (res.get("errors") or []) + fr["errors"]
-    except (GameError, unitygame.GameError, unreal.UEError, fontcheck.FontError, RuntimeError) as e:
+    except (GameError, unitygame.GameError, unreal.UEError, heapsgame.HeapsError, fontcheck.FontError, RuntimeError) as e:
         raise HTTPException(400, str(e))
     except PermissionError as e:
         raise perm_error(Path(p.get("groot") or root), err=e)
@@ -2027,6 +2053,8 @@ def _restore_files(p: dict) -> int:
         n += xunity.restore(root)
     elif p["engine"] == "unreal":
         n += unreal.restore(root, (p.get("unreal") or {}).get("sources") or [])
+    elif p["engine"] == "heaps":
+        n += heapsgame.restore(root)
     elif p["engine"] not in ("files", "unreal"):
         n += restore_renpy(root) if p["engine"] == "renpy" else unitygame.restore(root) if p["engine"] == "unity" else restore_rpg(root)
     return n

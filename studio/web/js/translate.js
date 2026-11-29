@@ -1362,7 +1362,7 @@ async function renderProject() {
   let g;
   try { g = await api(`/api/translate/games/${T.gp}?limit=1`); } catch (e) { T.gp = null; toast(e.message, 'err'); return render(); }
   const unity = g.engine === 'unity', files = g.engine === 'files', xu = g.engine === 'xunity', ue = g.engine === 'unreal';
-  const rpg = !['renpy', 'unity', 'files', 'xunity', 'unreal'].includes(g.engine);
+  const rpg = !['renpy', 'unity', 'files', 'xunity', 'unreal', 'heaps'].includes(g.engine), hp = g.engine === 'heaps';
   T.ptab = T.ptab || 'rows';
   const TABS = [['rows', 'Bảng dịch'], ['setup', 'Bối cảnh & cách dịch'], ['inject', 'Font & đưa vào game'], ['find', 'Tìm / lọc chữ']];
   el.innerHTML = `<div class="vd-proj">
@@ -1412,11 +1412,16 @@ async function renderProject() {
       <div class="btn-row"><button class="btn sm green" type="button" id="xuInstall">${g.xunity && g.xunity.installed ? 'Cài lại / cập nhật' : 'Cài vào game'}</button>
         <button class="btn sm plain" type="button" id="xuRemove">Gỡ BepInEx + XUnity khỏi game</button>
         <button class="btn sm yellow" type="button" data-vhcheck>Kiểm tra sau khi chơi</button></div><div class="vh-check" id="vhCheck"></div></div>` : ''}
+    ${g.engine === 'heaps' && g.heaps ? `<div class="box pcard"><h3>Khi áp dụng (Heaps / Dead Cells)</h3>
+      <p class="hint">Game không có sẵn tiếng Việt nên app ghi bản dịch <b>vào chỗ một ngôn ngữ có sẵn</b> trong một file mới <code>resN.pak</code> nạp chồng lên <code>res.pak</code> (không sửa file gốc). Vào game → Cài đặt → Ngôn ngữ, chọn đúng ngôn ngữ bên dưới. Câu chưa dịch hiện tiếng Anh. Khôi phục bản gốc = xóa file pak đó.</p>
+      <label class="field">Thay ngôn ngữ này bằng tiếng Việt
+        <select id="vhSlot">${g.heaps.langs.map(l => `<option value="${esc(l)}" ${l === g.heaps.slot ? 'selected' : ''}>${esc(({fr: 'Tiếng Pháp', de: 'Tiếng Đức', es: 'Tiếng Tây Ban Nha', it: 'Tiếng Ý', pt: 'Tiếng Bồ Đào Nha', 'pt-br': 'Tiếng Bồ Đào Nha (BR)', ru: 'Tiếng Nga', pl: 'Tiếng Ba Lan', tr: 'Tiếng Thổ Nhĩ Kỳ', ja: 'Tiếng Nhật', ko: 'Tiếng Hàn', zh: 'Tiếng Trung', 'zh-cn': 'Tiếng Trung', en: 'Tiếng Anh'})[l] || l)} (${esc(l)})</option>`).join('')}</select></label>
+      <p class="hint">Chữ có dấu hiện ô vuông là do font của game thiếu chữ Việt – thử ngôn ngữ khác (font Latin mở rộng như tiếng Ba Lan, Thổ Nhĩ Kỳ hay đủ dấu hơn) hoặc gửi Nhật ký để app làm font.</p></div>` : ''}
     ${ue ? `<div class="box pcard"><h3>Khi áp dụng</h3><p class="hint">App tạo file mod <code>Content/Paks/~mods/zz_CircleVault_VI_P.pak</code> chứa bảng chữ đã dịch (không sửa file .pak gốc). Trong game chọn ngôn ngữ gốc (thường là English). Chữ hiện ô vuông là phông của game thiếu dấu tiếng Việt. Game có file chữ ký .sig thì app tự kèm .sig cho mod. Chữ nằm trong bảng StringTable (.uasset) cũng được dịch vào cùng file mod. Khôi phục bản gốc = xóa file mod.</p></div>` : ''}
     ${g.method && !xu ? methodBox(g) : ''}
     ${unity && g.method !== 'xunity' ? `<div class="box pcard"><h3>Khi áp dụng</h3><p class="hint">Tiếng Việt được ghi thay chỗ tiếng Anh trong bảng chữ của game (chọn English trong cài đặt ngôn ngữ của game). Chữ hiện ô vuông nghĩa là phông của game thiếu dấu tiếng Việt. Steam cập nhật game thì bấm Áp dụng lại.</p></div>` : ''}
     ${files && g.method !== 'xunity' ? `<div class="box pcard"><h3>Khi áp dụng</h3><p class="hint">Tiếng Việt được ghi thay chỗ chữ gốc trong ${g.sources.length} file (${esc(g.sources.slice(0, 3).map(x => x.label).join(', '))}${g.sources.length > 3 ? '…' : ''}), bản gốc sao lưu trong <code>CircleVault-ban-goc</code>. Trong game chọn ngôn ngữ gốc (thường là English). Chữ hiện ô vuông là do phông của game thiếu dấu tiếng Việt.</p></div>` : ''}
-    <div class="box pcard" ${unity || files || xu || ue ? 'hidden' : ''}>
+    <div class="box pcard" ${unity || files || xu || ue || hp ? 'hidden' : ''}>
       <div class="row-between"><h3>Tùy chọn khi áp dụng</h3></div>
       <label class="check"><input type="checkbox" id="vhFont" ${g.opts.font !== false ? 'checked' : ''}> Đổi phông chữ của game sang phông có dấu tiếng Việt</label>
       <p class="hint">${rpg ? 'Phông gốc của RPG Maker thường không có dấu tiếng Việt (hiện ô vuông). App chép phông Arial của Windows vào game.' : 'Nhiều game Ren\'Py dùng phông riêng không có dấu tiếng Việt. App đổi sang phông DejaVuSans có sẵn trong Ren\'Py.'}</p>
@@ -1425,7 +1430,7 @@ async function renderProject() {
         <label class="field">Khi có ảnh mặt nhân vật<input type="number" id="vhWF" min="20" max="120" value="${g.opts.width_face || 40}"></label>
         <small class="hint">Chữ tràn khung thoại thì giảm số này rồi Áp dụng lại. Câu dài hơn 4 dòng tự tách sang khung thoại mới.</small></div>` : ''}
     </div>
-      <div class="box pcard vh-font" id="vhFontBox" ${g.method === 'xunity' && !xu ? 'hidden' : ''}></div>
+      <div class="box pcard vh-font" id="vhFontBox" ${(g.method === 'xunity' && !xu) || hp ? 'hidden' : ''}></div>
     </section>
     <section class="vd-pane scroll" data-pane="find" ${T.ptab === 'find' ? '' : 'hidden'}>
       <div class="box pcard vh-review" id="vhReview"></div>
@@ -1462,6 +1467,8 @@ async function renderProject() {
     catch (err) { toast(err.message, 'err'); }
   });
   bindMethod(g);
+  $('#vhSlot')?.addEventListener('change', e => api(`/api/translate/games/${T.gp}`, {method: 'PATCH', body: {heaps_slot: e.target.value}})
+    .then(() => toast('Đã đổi. Bấm “Đưa bản dịch vào game” để ghi lại.')).catch(err => toast(err.message, 'err')));
   $('#vhFont').addEventListener('change', e => api(`/api/translate/games/${T.gp}`, {method: 'PATCH', body: {font: e.target.checked}}).catch(err => toast(err.message, 'err')));
   if (rpg) ['vhW', 'vhWF'].forEach(id => $('#' + id).addEventListener('change', e => api(`/api/translate/games/${T.gp}`, {method: 'PATCH',
     body: id === 'vhW' ? {width: +e.target.value} : {width_face: +e.target.value}}).catch(err => toast(err.message, 'err'))));

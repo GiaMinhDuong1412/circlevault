@@ -2,6 +2,15 @@
   "_huong_dan": "Mỗi lần phát hành: thêm 1 mục MỚI LÊN ĐẦU danh sách (id không trùng). App máy tính và điện thoại hiện cuộn giấy 'Có gì mới' với các mục người dùng chưa xem.",
   "entries": [
     {
+      "id": "2026-11-29-heaps",
+      "date": "2026-11-29",
+      "title": "Việt Hóa Studio: Việt hóa game Heaps (Dead Cells…)",
+      "items": [
+        "Dead Cells và game làm bằng Heaps / HashLink trước đây bị nhận nhầm là Unreal nên không tìm thấy chữ. Giờ app đọc được file ngôn ngữ trong res.pak.",
+        "Áp dụng: app tạo file res1.pak (hoặc số kế tiếp) chứa bản tiếng Việt ghi vào chỗ một ngôn ngữ có sẵn (chọn ở tab Font & đưa vào game), không sửa res.pak gốc. Trong game chọn đúng ngôn ngữ đó."
+      ]
+    },
+    {
       "id": "2026-11-29-viet-hoa-studio",
       "date": "2026-11-29",
       "title": "Phần Dịch tách thành app riêng: Việt Hóa Studio",
