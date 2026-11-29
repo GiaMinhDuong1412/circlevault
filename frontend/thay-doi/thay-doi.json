@@ -2,6 +2,18 @@
   "_huong_dan": "Mỗi lần phát hành: thêm 1 mục MỚI LÊN ĐẦU danh sách (id không trùng). App máy tính và điện thoại hiện cuộn giấy 'Có gì mới' với các mục người dùng chưa xem.",
   "entries": [
     {
+      "id": "2026-11-29-vh-xunity",
+      "date": "2026-11-29",
+      "title": "Việt hóa game Unity: cách an toàn qua XUnity (không sửa file game)",
+      "items": [
+        "Game Unity giờ mặc định đưa bản dịch vào game theo cách của các nhóm Việt hóa: cài BepInEx + XUnity.AutoTranslator, ghi toàn bộ bản dịch vào file riêng – KHÔNG sửa file dữ liệu của game nên không còn đứng ở màn hình tải, Steam cập nhật cũng không hỏng.",
+        "Chữ có dấu lấy từ font Arial của Windows (bổ sung chữ font game thiếu, hoặc đổi hẳn) – hết ô vuông, hết chữ lỗi kiểu “Qufc vffng”.",
+        "Game đã áp dụng kiểu cũ: bấm Áp dụng vào game, app tự trả file game về bản gốc rồi chuyển sang cách mới. Vẫn chọn được “Sửa thẳng file game” (nâng cao).",
+        "Nút Kiểm tra sau khi chơi: đọc nhật ký BepInEx và báo lỗi font / mod bằng lời dễ hiểu. Game IL2CPP dùng BepInEx 6 bản mới nhất (chạy được game Unity 2022/6).",
+        "Khôi phục bản gốc gỡ sạch BepInEx, XUnity và các file chúng tự tạo."
+      ]
+    },
+    {
       "id": "2026-11-25-yt-phat",
       "date": "2026-11-25",
       "title": "Mạng xã hội: trình phát YouTube tự thử cách khác khi lỗi định dạng",

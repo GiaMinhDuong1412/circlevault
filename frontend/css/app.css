@@ -1326,3 +1326,19 @@ body.yt-bar #toasts{bottom:calc(110px + env(safe-area-inset-bottom,0px))}
 .logs .lg-bar{display:block;height:5px;background:var(--yellow);border:1px solid var(--ink);border-radius:calc(2px*var(--rk,1))}
 .logs .lg-recent summary{cursor:pointer;font-weight:700}
 @media (max-width:720px){.logs .lg-tr{grid-template-columns:minmax(0,1fr) 60px 80px}.logs .lg-tr > span:nth-child(4),.logs .lg-tr > span:nth-child(5){display:none}}
+/* Việt hóa game Unity: cách đưa bản dịch vào game (XUnity / sửa file) + kiểm tra sau khi chơi */
+.vh-method{display:flex;flex-direction:column;gap:10px}
+.vh-mlist{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px}
+.vh-m{display:flex;gap:10px;align-items:flex-start;border:2px solid var(--ink);border-radius:calc(8px*var(--rk,1));padding:10px 12px;
+  background:var(--surface);cursor:pointer}
+.vh-m input{margin-top:4px;accent-color:var(--green);flex:none}
+.vh-m.on{background:var(--yellow);color:#121212;box-shadow:var(--hs,3px 3px 0 var(--ink))}
+.vh-m small{font-size:13px;line-height:1.45}
+.vh-xfont{display:flex;flex-direction:column;gap:4px;border-top:2px dashed var(--grid);padding-top:8px}
+.vh-chk{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.vh-chk li{display:flex;gap:10px;align-items:flex-start;border:2px solid var(--ink);border-radius:calc(8px*var(--rk,1));padding:8px 10px;
+  background:var(--surface)}
+.vh-chk li i{font-style:normal;font-weight:800;width:24px;height:24px;flex:none;display:grid;place-items:center;border:2px solid var(--ink);
+  border-radius:calc(12px*var(--rk,1))}
+.vh-chk li.ok i{background:var(--green)}.vh-chk li.warn i{background:var(--yellow);color:#121212}.vh-chk li.err i{background:var(--red);color:#fff}
+.vh-chk pre{margin:4px 0 0;white-space:pre-wrap;font-family:var(--f-body);font-size:13px;opacity:.85}

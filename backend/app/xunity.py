@@ -83,6 +83,25 @@ def _asset(repo: str, pattern: str) -> tuple[str, str]:
     raise HTTPException(502, f"Không tìm thấy bản tải phù hợp trên GitHub {repo}.")
 
 
+BE_PAGE = "https://builds.bepinex.dev/projects/bepinex_be"
+
+
+def _bepinex_be(arch: str) -> tuple[str, str] | None:
+    """Bản BepInEx 6 "bleeding edge" mới nhất cho IL2CPP (bản 6.0.0-pre trên GitHub đã cũ, không chạy game Unity 2022+/6:
+    "Unsupported metadata version"). Lỗi mạng / trang đổi thì trả None để dùng bản GitHub."""
+    try:
+        req = urllib.request.Request(BE_PAGE, headers={"User-Agent": "CircleVault"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            html = r.read().decode("utf-8", "replace")
+    except OSError:
+        return None
+    rx = re.compile(rf'href="(/projects/bepinex_be/(\d+)/(BepInEx-Unity\.IL2CPP-win-{arch}-6\.0\.0-be\.\d+(?:%2B|\+)[0-9a-f]+\.zip))"')
+    best = max(rx.findall(html), key=lambda m: int(m[1]), default=None)
+    if not best:
+        return None
+    return best[2].replace("%2B", "+"), "https://builds.bepinex.dev" + best[0]
+
+
 def _extract(blob: bytes, root: Path, skip_existing: bool) -> list[str]:
     added = []
     with zipfile.ZipFile(io.BytesIO(blob)) as z:
@@ -105,14 +124,17 @@ def _state_path(root: Path) -> Path:
     return STATE / (hashlib.sha1(str(root.resolve()).lower().encode()).hexdigest()[:16] + ".json")
 
 
-def install(root: Path, pid: str, src_lang: str) -> dict:
+def install(root: Path, pid: str, src_lang: str, font: str = "fallback", prog=None) -> dict:
     info = detect(root)
     if not info:
         raise HTTPException(400, "Đây không phải thư mục game Unity (không thấy thư mục <Tên game>_Data).")
     added: list[str] = []
+    if prog and not (info["bepinex"] and info["xunity"]):
+        prog("Đang tải BepInEx + XUnity.AutoTranslator từ GitHub (lần đầu)…")
     if not info["bepinex"]:
         if info["il2cpp"]:
-            name, url = _asset("BepInEx/BepInEx", rf"BepInEx-Unity\.IL2CPP-win-{info['arch']}-6[\w.\-+]*\.zip")
+            be = _bepinex_be(info["arch"])
+            name, url = be or _asset("BepInEx/BepInEx", rf"BepInEx-Unity\.IL2CPP-win-{info['arch']}-6[\w.\-+]*\.zip")
         else:
             name, url = _asset("BepInEx/BepInEx", rf"BepInEx_(?:win_)?{info['arch']}_5\.[\d.]+\.zip")
         added += _extract(_get(url, 300), root, skip_existing=True)
@@ -120,13 +142,16 @@ def install(root: Path, pid: str, src_lang: str) -> dict:
         pat = r"XUnity\.AutoTranslator-BepInEx-IL2CPP-[\d.]+\.zip" if info["il2cpp"] else r"XUnity\.AutoTranslator-BepInEx-[\d.]+\.zip"
         name, url = _asset("bbepis/XUnity.AutoTranslator", pat)
         added += _extract(_get(url, 300), root, skip_existing=True)
-    write_config(root, pid, src_lang)
-    st = {"root": str(root), "added": added, "at": time.time(), "pid": pid, **detect(root)}
+    write_config(root, pid, src_lang, font)
+    st = {"root": str(root), "added": added, "at": time.time(), "pid": pid, **detect(root), "new_install": bool(added)}
     STATE.mkdir(parents=True, exist_ok=True)
     old = _state_path(root)
     if old.is_file():
         prev = json.loads(old.read_text(encoding="utf-8"))
         st["added"] = sorted(set(prev.get("added", [])) | set(added))
+        if not added:
+            st["installed_at"] = prev.get("installed_at") or prev.get("at")
+    st.setdefault("installed_at", st["at"])
     old.write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
     return st
 
@@ -145,7 +170,14 @@ def _ini_set(text: str, section: str, key: str, value: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def write_config(root: Path, pid: str, src_lang: str) -> None:
+# Font cho chữ Việt (XUnity ≥ 5.6: tên font cài trong Windows → tạo font TextMeshPro động từ font đó; Arial có đủ dấu):
+#   fallback = font của game vẽ chữ nó có, chữ thiếu dấu lấy từ Arial (giữ dáng game, khuyên dùng)
+#   override = đổi hẳn mọi chữ sang Arial;   none = giữ font game (chỉ khi font game đã có đủ dấu)
+FONTS = {"fallback": ("", "Arial", ""), "override": ("Arial", "", "Arial"), "none": ("", "", "")}
+VI_FONT = "Arial"
+
+
+def write_config(root: Path, pid: str, src_lang: str, font: str = "fallback") -> None:
     import os
     port = int(os.environ.get("CIRCLEVAULT_PORT") or config.load().get("port") or 8686)
     ini = root / "BepInEx" / "config" / "AutoTranslatorConfig.ini"
@@ -155,7 +187,11 @@ def write_config(root: Path, pid: str, src_lang: str) -> None:
                       ("Service", "Endpoint", "CustomTranslate"), ("Service", "FallbackEndpoint", ""),
                       ("Custom", "Url", f"http://127.0.0.1:{port}/api/translate/games/{pid}/xunity"),
                       ("Custom", "EnableShortDelay", "True"), ("Custom", "DisableSpamChecks", "True"),
-                      ("Behaviour", "MaxCharactersPerTranslation", "1000")]:
+                      ("Behaviour", "MaxCharactersPerTranslation", "1000"),
+                      ("Behaviour", "OverrideFontTextMeshPro", FONTS.get(font, FONTS["fallback"])[0]),
+                      ("Behaviour", "FallbackFontTextMeshPro", FONTS.get(font, FONTS["fallback"])[1]),
+                      ("Behaviour", "OverrideFont", FONTS.get(font, FONTS["fallback"])[2]),
+                      ("Behaviour", "EnableUIResizing", "True")]:
         text = _ini_set(text, sec, k, v)
     ini.write_text(text, encoding="utf-8")
 
@@ -173,7 +209,33 @@ def uninstall(root: Path) -> int:
                 n += 1
             except OSError:
                 pass
-    for d in sorted({(root / x).parent for x in names}, key=lambda p: -len(p.parts)):
+    # file / thư mục do BepInEx + XUnity TỰ TẠO khi chơi (cấu hình, nhật ký, bộ đệm IL2CPP, bản dịch tự sinh): chỉ xóa phần
+    # của mod app đã cài (BepInEx của người dùng cài sẵn thì giữ nguyên cấu hình/mod khác của họ)
+    ours_bep = any(x.startswith("BepInEx/core/") for x in names)
+    ours_xu = any("XUnity" in x for x in names)
+    gen = (["BepInEx/config", "BepInEx/cache", "BepInEx/interop", "BepInEx/unity-libs", "BepInEx/LogOutput.log",
+            "BepInEx/LogOutput.txt", "BepInEx/ErrorLog.log"] if ours_bep else []) + \
+        (["BepInEx/config/AutoTranslatorConfig.ini", "BepInEx/Translation"] if ours_xu else [])
+    for name in gen:
+        f = root / name
+        try:
+            if f.is_dir():
+                shutil.rmtree(f)
+                n += 1
+            elif f.is_file():
+                f.unlink()
+                n += 1
+        except OSError:
+            pass
+    dirs = {(root / x).parent for x in names} | ({root / "BepInEx"} if ours_bep else set())
+    for d in sorted(dirs, key=lambda p: -len(p.parts)):
+        inside = d != root and (root / "BepInEx") in (d, *d.parents)      # chỉ dọn trong cây BepInEx, không đụng thư mục của game
+        for sub in sorted((x for x in d.rglob("*") if x.is_dir()), key=lambda p: -len(p.parts)) if inside and d.is_dir() else []:
+            try:
+                if not any(sub.iterdir()):
+                    sub.rmdir()
+            except OSError:
+                pass
         try:
             if d != root and d.is_dir() and not any(d.iterdir()):
                 d.rmdir()
@@ -241,13 +303,14 @@ def restore(root: Path) -> int:
 
 # ------------------------------------------------------------------ máy chủ dịch cho XUnity (CustomTranslate)
 _pending: dict[str, dict] = {}
+VI_ONLY = re.compile(r"[ăđơưĂĐƠƯĩũĨŨ\u1ea0-\u1ef9]")
 
 
 def serve(pid: str, text: str) -> PlainTextResponse:
     """XUnity gửi từng câu đang hiện trong game. Trả bản dịch (đã có / dịch ngay), đồng thời lưu câu mới vào dự án."""
     g = _gametr()
     text = text or ""
-    if not text.strip():
+    if not text.strip() or VI_ONLY.search(text):     # chữ đã là tiếng Việt (bản dịch của mình hiện ra): không dịch lại
         return PlainTextResponse(text)
     with g._lock:
         p = g._load(pid)
@@ -280,3 +343,66 @@ def serve(pid: str, text: str) -> PlainTextResponse:
                     break
             g._save(p)
     return PlainTextResponse(vi or text)
+
+
+# ------------------------------------------------------------------ kiểm tra sau khi chơi (đọc nhật ký của BepInEx)
+def _log_tail(f: Path, size: int = 3 * 1024 * 1024) -> str:
+    with open(f, "rb") as fh:
+        fh.seek(max(0, f.stat().st_size - size))
+        return fh.read().decode("utf-8", "replace")
+
+
+def check(root: Path) -> dict:
+    """Đọc BepInEx/LogOutput.log lần chơi gần nhất, đổi lỗi kỹ thuật thành việc cần làm.
+    Mỗi mục: level ok|warn|err, text, fix (gợi ý, có thể rỗng)."""
+    out: list[dict] = []
+
+    def add(level, text, fix=""):
+        out.append({"level": level, "text": text, "fix": fix})
+    info = detect(root) or {}
+    sp = _state_path(root)
+    st = json.loads(sp.read_text(encoding="utf-8")) if sp.is_file() else {}
+    if not info.get("bepinex") or not info.get("xunity"):
+        add("err", "Chưa cài BepInEx + XUnity vào game.", "Bấm Áp dụng vào game.")
+        return {"items": out, "log_at": None}
+    log = next((f for f in (root / "BepInEx" / "LogOutput.log", root / "BepInEx" / "LogOutput.txt") if f.is_file()), None)
+    since = st.get("installed_at") or st.get("at")
+    if not log or (since and log.stat().st_mtime < since):
+        add("warn", "Chưa có nhật ký của lần chơi sau khi cài.",
+            "Mở game một lần rồi bấm Kiểm tra lại. Mở rồi mà vẫn báo thế này: BepInEx không khởi động được – phần mềm diệt virus "
+            "có thể đã xóa/chặn file winhttp.dll trong thư mục game (thêm thư mục game vào danh sách loại trừ rồi Áp dụng lại), "
+            "hoặc game được mở qua launcher riêng.")
+        return {"items": out, "log_at": log.stat().st_mtime if log else None}
+    text = _log_tail(log)
+    low = text.lower()
+    if "unsupported metadata version" in low or "metadata version" in low and "not supported" in low:
+        add("err", "BepInEx chưa hỗ trợ phiên bản Unity của game này (IL2CPP quá mới).",
+            "Gỡ BepInEx (Khôi phục bản gốc), đợi BepInEx ra bản mới rồi Áp dụng lại; hoặc chọn cách Sửa thẳng file game.")
+    m = re.search(r"Loaded XUnity\.AutoTranslator into Unity \[([^\]]+)\]", text)
+    if m:
+        add("ok", f"XUnity.AutoTranslator đã chạy trong game (Unity {m.group(1)}).")
+    elif "autotranslator" not in low:
+        add("err", "XUnity.AutoTranslator không được nạp khi chơi.", "Khôi phục bản gốc rồi Áp dụng lại để cài lại.")
+    if "loaded fallback font for textmesh pro" in low or "loaded textmesh pro font uses version" in low:
+        add("ok", f"Đã tạo font TextMeshPro từ {VI_FONT} cho chữ có dấu.")
+    if "cannot use fallback font because it is not supported" in low:
+        add("err", "TextMeshPro của game quá cũ, không nhận font bổ sung – chữ có dấu có thể hiện ô vuông.",
+            "Ở mục Cách đưa vào game chọn Font = \u201cĐổi hẳn sang Arial\u201d rồi Áp dụng lại.")
+    if re.search(r"could not load fallback font for text ?mesh pro|could not find the textmeshpro font asset|"
+                 r"does not expose a compatible runtime font creation|could not create a textmesh pro font", low):
+        add("err", "Không tạo được font có dấu cho TextMeshPro – chữ Việt có thể hiện ô vuông hoặc mất dấu.",
+            "Thử Font = \u201cĐổi hẳn sang Arial\u201d; vẫn lỗi thì ở mục Font chọn chế độ Không dấu rồi Áp dụng lại.")
+    if "text mesh pro version mismatch" in low or "textmesh pro version mismatch" in low:
+        add("warn", "Font tạo ra khác phiên bản TextMeshPro của game – có thể vẫn hiển thị được, kiểm tra trong game.")
+    if re.search(r"customtranslate.*(?:failed|error)|unable to connect|connection refused|actively refused", low):
+        add("warn", "Có lúc không gửi được câu mới về CircleVault (app đang tắt khi chơi?).",
+            "Câu đã dịch sẵn vẫn hiện tiếng Việt. Muốn câu mới gặp khi chơi cũng được dịch thì để CircleVault mở khi chơi.")
+    errs = []
+    for ln in text.splitlines():
+        if re.match(r"\[(?:Error|Fatal)\s*:", ln) and ln not in errs:
+            errs.append(ln.strip()[:240])
+    if errs:
+        add("warn", f"{len(errs)} lỗi khác trong nhật ký BepInEx (thường do mod khác hoặc không ảnh hưởng chữ).", "\n".join(errs[:6]))
+    if not any(x["level"] == "err" for x in out):
+        add("ok", "Không thấy lỗi làm hỏng bản dịch.")
+    return {"items": out, "log_at": log.stat().st_mtime}

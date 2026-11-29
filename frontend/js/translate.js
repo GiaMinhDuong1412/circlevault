@@ -1157,7 +1157,7 @@ async function gameAct(e, id) {
       if (!confirm('Tắt game trước khi áp dụng. Áp dụng bản dịch vào game ngay?')) return;
       const fs = FN.st && FN.pid === id ? FN.st : null;
       const stuck = fs && fs.scan && (fs.stuck ? fs.stuck.length > 0 : (fs.scan.fonts || []).some(f => !f.ok && !f.can_replace));
-      if (stuck && fs.vi_mode === 'full' && confirm('Font của game không có đủ chữ Việt có dấu – để “Đầy đủ dấu” thì game sẽ hiện chữ lỗi kiểu “Qufc vffng”.\n\n'
+      if (stuck && fs.vi_mode === 'full' && !(T.gstate && T.gstate.method === 'xunity') && confirm('Font của game không có đủ chữ Việt có dấu – để “Đầy đủ dấu” thì game sẽ hiện chữ lỗi kiểu “Qufc vffng”.\n\n'
           + 'OK = đổi sang “Giữ dấu font có” (khuyên dùng) rồi áp dụng.\nHủy = vẫn áp dụng “Đầy đủ dấu”.')) {
         try { await api(`/api/translate/games/${id}`, {method: 'PATCH', body: {vi_mode: 'safe'}}); fs.vi_mode = 'safe'; fs.vi_auto = false; } catch (err) { /* vẫn áp dụng */ }
       }
@@ -1197,9 +1197,10 @@ async function watchApply(id) {
     const r = j.result || {};
     if (r.errors && r.errors.length) toast(r.errors.slice(0, 2).join(' · '), 'err');
     toast(r.mode === 'en' ? 'Đã trả game về tiếng Anh (bản dịch vẫn giữ trong app).'
+      : r.method === 'xunity' && r.engine !== 'xunity' ? `Đã ghi ${r.texts || 0} câu vào XUnity (không sửa file game). Mở game để chơi${r.xunity && r.xunity.new ? (r.xunity.il2cpp ? ' – lần đầu có thể đen màn hình 1–3 phút, đừng tắt' : ' – lần đầu mở chậm hơn một chút') : ''}.`
       : r.engine === 'renpy' ? `Đã Việt hóa: ${r.say} câu thoại, ${r.ui} chữ giao diện. Mở game để chơi.`
       : `Đã Việt hóa ${r.texts || 0} câu trong ${r.files || 0} file${r.fonts ? `, đổi ${r.fonts} font` : ''}. Mở game để chơi.`);
-    if (r.engine === 'unity' && !r.texts && r.mode !== 'en') toast('Không câu nào được thay – dịch xong trước rồi Áp dụng.', 'err');
+    if ((r.engine === 'unity' || r.method === 'xunity') && !r.texts && r.mode !== 'en') toast('Không câu nào được thay – dịch xong trước rồi Áp dụng.', 'err');
     break;
   }
   if (T.gp === id) { refreshProject(); loadFonts(false); }
@@ -1341,10 +1342,12 @@ async function renderProject() {
         <li>Muốn dịch hay hơn: dùng <b>Dịch bằng Claude chat</b> ở dưới hoặc sửa tay, rồi bấm <b>Áp dụng vào game</b> – game dùng bản mới ngay lần mở sau.</li></ol>
       <p class="hint">${g.xunity && g.xunity.il2cpp ? 'Game IL2CPP (BepInEx 6).' : 'Game Mono (BepInEx 5).'} Phím trong game: Alt+0 mở bảng của XUnity, Alt+T bật/tắt bản dịch.</p>
       <div class="btn-row"><button class="btn sm green" type="button" id="xuInstall">${g.xunity && g.xunity.installed ? 'Cài lại / cập nhật' : 'Cài vào game'}</button>
-        <button class="btn sm plain" type="button" id="xuRemove">Gỡ BepInEx + XUnity khỏi game</button></div></div>` : ''}
+        <button class="btn sm plain" type="button" id="xuRemove">Gỡ BepInEx + XUnity khỏi game</button>
+        <button class="btn sm yellow" type="button" data-vhcheck>Kiểm tra sau khi chơi</button></div><div class="vh-check" id="vhCheck"></div></div>` : ''}
     ${ue ? `<div class="box pcard"><h3>Khi áp dụng</h3><p class="hint">App tạo file mod <code>Content/Paks/~mods/zz_CircleVault_VI_P.pak</code> chứa bảng chữ đã dịch (không sửa file .pak gốc). Trong game chọn ngôn ngữ gốc (thường là English). Chữ hiện ô vuông là phông của game thiếu dấu tiếng Việt. Game kiểm tra chữ ký pak (có file .sig) có thể không nhận mod. Khôi phục bản gốc = xóa file mod.</p></div>` : ''}
-    ${unity ? `<div class="box pcard"><h3>Khi áp dụng</h3><p class="hint">Tiếng Việt được ghi thay chỗ tiếng Anh trong bảng chữ của game (chọn English trong cài đặt ngôn ngữ của game). Chữ hiện ô vuông nghĩa là phông của game thiếu dấu tiếng Việt. Steam cập nhật game thì bấm Áp dụng lại.</p></div>` : ''}
-    ${files ? `<div class="box pcard"><h3>Khi áp dụng</h3><p class="hint">Tiếng Việt được ghi thay chỗ chữ gốc trong ${g.sources.length} file (${esc(g.sources.slice(0, 3).map(x => x.label).join(', '))}${g.sources.length > 3 ? '…' : ''}), bản gốc sao lưu trong <code>CircleVault-ban-goc</code>. Trong game chọn ngôn ngữ gốc (thường là English). Chữ hiện ô vuông là do phông của game thiếu dấu tiếng Việt.</p></div>` : ''}
+    ${g.method && !xu ? methodBox(g) : ''}
+    ${unity && g.method !== 'xunity' ? `<div class="box pcard"><h3>Khi áp dụng</h3><p class="hint">Tiếng Việt được ghi thay chỗ tiếng Anh trong bảng chữ của game (chọn English trong cài đặt ngôn ngữ của game). Chữ hiện ô vuông nghĩa là phông của game thiếu dấu tiếng Việt. Steam cập nhật game thì bấm Áp dụng lại.</p></div>` : ''}
+    ${files && g.method !== 'xunity' ? `<div class="box pcard"><h3>Khi áp dụng</h3><p class="hint">Tiếng Việt được ghi thay chỗ chữ gốc trong ${g.sources.length} file (${esc(g.sources.slice(0, 3).map(x => x.label).join(', '))}${g.sources.length > 3 ? '…' : ''}), bản gốc sao lưu trong <code>CircleVault-ban-goc</code>. Trong game chọn ngôn ngữ gốc (thường là English). Chữ hiện ô vuông là do phông của game thiếu dấu tiếng Việt.</p></div>` : ''}
     <div class="box pcard" ${unity || files || xu || ue ? 'hidden' : ''}>
       <div class="row-between"><h3>Tùy chọn khi áp dụng</h3></div>
       <label class="check"><input type="checkbox" id="vhFont" ${g.opts.font !== false ? 'checked' : ''}> Đổi phông chữ của game sang phông có dấu tiếng Việt</label>
@@ -1354,7 +1357,7 @@ async function renderProject() {
         <label class="field">Khi có ảnh mặt nhân vật<input type="number" id="vhWF" min="20" max="120" value="${g.opts.width_face || 40}"></label>
         <small class="hint">Chữ tràn khung thoại thì giảm số này rồi Áp dụng lại. Câu dài hơn 4 dòng tự tách sang khung thoại mới.</small></div>` : ''}
     </div>
-    <div class="box pcard vh-font" id="vhFontBox"></div>
+    <div class="box pcard vh-font" id="vhFontBox" ${g.method === 'xunity' && !xu ? 'hidden' : ''}></div>
     <div class="box pcard vh-review" id="vhReview"></div>
     <div class="box pcard vh-find" id="vhFind"></div>
     <div class="box pcard">
@@ -1390,6 +1393,7 @@ async function renderProject() {
     try { const r = await api(`/api/translate/games/${T.gp}/xunity/uninstall`, {method: 'POST'}); toast(`Đã gỡ ${r.files} file khỏi game.`); renderProject(); }
     catch (err) { toast(err.message, 'err'); }
   });
+  bindMethod(g);
   $('#vhFont').addEventListener('change', e => api(`/api/translate/games/${T.gp}`, {method: 'PATCH', body: {font: e.target.checked}}).catch(err => toast(err.message, 'err')));
   if (rpg) ['vhW', 'vhWF'].forEach(id => $('#' + id).addEventListener('change', e => api(`/api/translate/games/${T.gp}`, {method: 'PATCH',
     body: id === 'vhW' ? {width: +e.target.value} : {width_face: +e.target.value}}).catch(err => toast(err.message, 'err'))));
@@ -1406,6 +1410,52 @@ async function renderProject() {
   api(`/api/translate/games/${g.id}/apply`).then(r => { if (r.job && r.job.state === 'running' && !(T.applying && T.applying[g.id])) watchApply(g.id); }).catch(() => {});
   await loadRows();
   T.poll = setInterval(() => { if ($('#vhRows') && T.gp) refreshProject(); else clearInterval(T.poll); }, 3000);
+}
+
+/* ---------------------------------------------------------------- game Unity: cách đưa bản dịch vào game */
+const XU_FONTS = [['fallback', 'Arial bổ sung chữ thiếu dấu', 'khuyên dùng – giữ dáng chữ của game'],
+  ['override', 'Đổi hẳn sang Arial', 'khi chữ vẫn ô vuông / mất dấu'], ['none', 'Giữ font của game', 'chỉ khi font game đã đủ dấu']];
+function methodBox(g) {
+  const xm = g.method === 'xunity', on = g.applied_method && g.applied && g.applied_method !== g.method;
+  return `<div class="box pcard vh-method"><div class="row-between"><h3>Cách đưa bản dịch vào game</h3>
+      ${g.applied ? `<span class="badge" style="background:var(--green)">Đang dùng: ${g.applied_method === 'xunity' ? 'XUnity' : 'sửa file'}</span>` : ''}</div>
+    <div class="vh-mlist">
+      <label class="vh-m${xm ? ' on' : ''}"><input type="radio" name="vhMethod" value="xunity" ${xm ? 'checked' : ''}>
+        <span><b>An toàn – qua XUnity.AutoTranslator</b> <small class="badge" style="background:var(--green)">khuyên dùng</small><br>
+        <small>Cách các nhóm Việt hóa game Unity hay dùng: <b>không sửa file dữ liệu của game</b>. App cài BepInEx + XUnity vào thư mục game và ghi toàn bộ bản dịch vào file riêng; chữ có dấu lấy từ font Arial của Windows nên không lỗi ô vuông. Steam cập nhật game cũng không hỏng. Câu mới gặp khi chơi được dịch luôn nếu CircleVault đang mở.</small></span></label>
+      <label class="vh-m${!xm ? ' on' : ''}"><input type="radio" name="vhMethod" value="files" ${!xm ? 'checked' : ''}>
+        <span><b>Sửa thẳng file game</b> <small class="badge" style="background:var(--yellow)">nâng cao</small><br>
+        <small>Ghi tiếng Việt đè lên bảng chữ / file .assets / font của game. Không cần mod nhưng dễ làm game đứng ở màn hình tải hoặc lỗi chữ; chỉ dùng khi cách XUnity không chạy (game có chống gian lận, BepInEx chưa hỗ trợ).</small></span></label>
+    </div>
+    ${on ? '<p class="notice box"><b>Đổi cách</b><span>Bấm Áp dụng vào game: app gỡ cách cũ (trả file gốc / gỡ XUnity) rồi làm theo cách mới.</span></p>' : ''}
+    ${xm ? `<div class="vh-xfont"><b>Font cho chữ có dấu</b>${XU_FONTS.map(([k, n, d]) => `<label class="check"><input type="radio" name="vhXF" value="${k}" ${g.xu_font === k ? 'checked' : ''}> ${n} <small class="hint">– ${d}</small></label>`).join('')}</div>
+    <ol class="steps"><li>Dịch xong (hoặc dịch một phần) → bấm <b>Áp dụng vào game</b>. Lần đầu app tải BepInEx + XUnity từ GitHub.</li>
+      <li>Mở game như bình thường, chọn ngôn ngữ gốc (thường là English). ${'<b>Lần mở đầu tiên chậm hơn</b> (game IL2CPP có thể 1–3 phút màn hình đen – BepInEx đang chuẩn bị, đừng tắt).'}</li>
+      <li>Chơi một lúc rồi bấm <b>Kiểm tra sau khi chơi</b>: app đọc nhật ký BepInEx và báo nếu font / mod gặp lỗi.</li></ol>
+    <p class="hint">Trong game: Alt+T bật/tắt bản dịch để so với bản gốc. Không dùng cho game online có chống gian lận. Muốn bỏ: <b>Khôi phục bản gốc</b> gỡ sạch các file app đã thêm.</p>
+    <div class="btn-row"><button class="btn sm yellow" type="button" data-vhcheck>Kiểm tra sau khi chơi</button></div>
+    <div class="vh-check" id="vhCheck"></div>` : ''}</div>`;
+}
+function bindMethod(g) {
+  const el = $('#trSub');
+  el.querySelectorAll('input[name=vhMethod]').forEach(r => r.addEventListener('change', async () => {
+    try { await api(`/api/translate/games/${T.gp}`, {method: 'PATCH', body: {method: r.value}});
+      toast(r.value === 'xunity' ? 'Đã chọn cách XUnity. Bấm Áp dụng vào game.' : 'Đã chọn sửa thẳng file. Bấm Áp dụng vào game.'); renderProject(); }
+    catch (err) { toast(err.message, 'err'); }
+  }));
+  el.querySelectorAll('input[name=vhXF]').forEach(r => r.addEventListener('change', () => api(`/api/translate/games/${T.gp}`, {method: 'PATCH', body: {xu_font: r.value}})
+    .then(() => toast('Đã chọn. Bấm Áp dụng vào game để ghi lại.')).catch(err => toast(err.message, 'err'))));
+  el.querySelectorAll('[data-vhcheck]').forEach(b => b.addEventListener('click', async () => {
+    const box = $('#vhCheck'); if (!box) return;
+    b.disabled = true; box.innerHTML = '<div class="loading"><span class="spin"></span>Đang đọc nhật ký BepInEx…</div>';
+    try {
+      const r = await api(`/api/translate/games/${T.gp}/check`);
+      const ic = {ok: '✓', warn: '!', err: '✕'};
+      box.innerHTML = `${r.log_at ? `<p class="hint">Lần chơi gần nhất: ${new Date(r.log_at * 1000).toLocaleString('vi')}</p>` : ''}<ul class="vh-chk">${r.items.map(x =>
+        `<li class="${x.level}"><i>${ic[x.level] || '•'}</i><div><b>${esc(x.text)}</b>${x.fix ? `<pre>${esc(x.fix)}</pre>` : ''}</div></li>`).join('')}</ul>`;
+    } catch (err) { box.innerHTML = `<p class="hint">${esc(err.message)}</p>`; }
+    b.disabled = false;
+  }));
 }
 
 function paintHead(g) {

@@ -89,6 +89,14 @@ thanh cyan, tab vàng, nút xanh lá) – giữ nguyên khi thêm màn hình m�
   - **Tìm chữ chưa dịch** (`POST /games/<id>/find {q}` chạy nền `_find_jobs`, `GET …/find`): câu đã có trong dự án (kể cả đang skip → nút ↺)
     + file chữ / đối tượng Unity (MonoBehaviour, TextAsset trong .assets/.bundle/levelN) chứa chữ đó; `POST …/find/add {rel, path_id, kind}`
     thêm nguồn `extra` (mono = mọi chuỗi `mb_strings` textlike + không `suspect`) + câu mới.
+  - **Cách đưa bản dịch vào game Unity** (`gametr._method`, `opts.method`, người dùng yêu cầu ổn định): `xunity` MẶC ĐỊNH cho mọi dự án
+    unity/files nằm trong game Unity (`_unity_root` = thư mục có `<Tên>_Data`) – KHÔNG sửa file dữ liệu game: `xunity.install` (BepInEx 5 Mono /
+    BepInEx 6 bleeding edge `_bepinex_be` từ builds.bepinex.dev cho IL2CPP, lỗi thì bản GitHub) + `xunity.apply` ghi toàn bộ bản dịch vào
+    `zz_CircleVault.txt`; font `opts.xu_font` (`xunity.FONTS`: fallback = `FallbackFontTextMeshPro=Arial` – XUnity ≥5.6 tạo font TMP động từ font
+    Windows; override; none); `_vi_mode` = full (trừ nodau/en). Dự án từng áp dụng kiểu cũ (`applied_method` files) → áp dụng lần sau tự
+    `_restore_files` trước; đổi sang `files` thì gỡ XUnity. `_restore_do` = gỡ XUnity (`uninstall` xóa cả file BepInEx/XUnity tự sinh, chỉ dọn
+    trong cây BepInEx) + `_restore_files`. `GET /games/<id>/check` = `xunity.check` đọc `BepInEx/LogOutput.log` → mục ok/warn/err + cách sửa.
+    Giao diện `methodBox`/`bindMethod` (translate.js); cách xunity thì ẩn mục Font (ghép atlas TMP) – chỉ dùng cho cách `files`.
   - `xunity.py`: Unity "dịch khi chơi" – `POST /games/xunity-setup` tải BepInEx (5 cho Mono, 6 IL2CPP) + XUnity.AutoTranslator từ
     GitHub vào game (nhớ file đã thêm trong `DATA/translate/xunity/` để gỡ), AutoTranslatorConfig.ini: Endpoint=CustomTranslate,
     Url=`/api/translate/games/<id>/xunity` (GET from/to/text → câu đã có hoặc dịch Google, câu mới lưu vào dự án engine `xunity`).
