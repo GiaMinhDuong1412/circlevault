@@ -13,7 +13,13 @@ thanh cyan, tab vàng, nút xanh lá) – giữ nguyên khi thêm màn hình m�
   giao diện"): nền tối, cột mục trái (`shell.js`: `window.CV` shim + `VHS.go`, thanh trạng thái bộ dịch/chi phí/việc chạy/cập nhật), màn dịch cũ ở
   `studio/web/js/translate.js` (render trong khung Studio khi có `window.VHS`); trang dự án game: thanh 5 bước, tab Bảng dịch (lưới câu + khung chi
   tiết câu: xem trước, ngữ cảnh, mã game thiếu/thừa, gợi ý `POST /games/<id>/suggest` chọn bộ dịch, thuật ngữ) / Bối cảnh / Font & đưa vào game /
-  Tìm-lọc chữ, khung Vấn đề, phím Ctrl+Enter/Ctrl+↑↓/Ctrl+G. CSS `studio.css` (theme `tram`, kiểu `phang`) + `base.css` = `frontend/css/app.css`
+  Tìm-lọc chữ, khung Vấn đề, phím Ctrl+Enter/Ctrl+↑↓/Ctrl+G. Bảng câu (người dùng yêu cầu): **Câu gốc | AI dịch (tên mô hình) | Sửa chữa**
+  – item có `ai` + `ai_by` (Worker/`translate.engine_label`, Claude chat, XUnity khi chơi) tách khỏi bản dùng `vi`; sửa tay = `vi` + `edited`, xóa trắng ô
+  = `PUT /items {i, reset}` về bản AI. **Bản dịch cộng đồng** (`refs.py`): người dùng tự tải gói rồi `POST /games/<id>/reference {path}` (file/thư mục/.zip:
+  XUnity txt, .po/.mo, CSV/TSV, JSON, .locres, .pak Unreal) → `ref` từng câu (khớp khóa ctx → câu gốc → chuẩn hóa), KHÔNG tự áp dụng: nút Dùng /
+  `POST …/reference/accept` (`from_ref`); Worker gửi `ref` kèm ngữ cảnh cho AI. Nút "Tìm bản dịch cộng đồng" chỉ mở Google + forum.theredteam.vn.
+  **File tự điền**: `GET /games/<id>/sheet` CSV (id, ngu_canh, nguoi_noi, cau_goc, ai_dich, mo_hinh, ban_cong_dong, ban_dich_cua_ban) →
+  `POST …/sheet {text}` (khớp id, lệch dòng thì tìm theo cau_goc). CSS `studio.css` (theme `tram`, kiểu `phang`) + `base.css` = `frontend/css/app.css`
   (`dong_goi_app.py --studio` chép; chạy mã nguồn thì studio.py trả thẳng). Mục **Công cụ** (`tools.py`, `/api/translate/tools`): tải retoc,
   UE4LocalizationsTool, FModel, UnrealLocres, UABEA, AssetStudioMod, dnSpyEx từ GitHub releases/latest vào `DATA/tools/<mã>` và mở.
   Phát hành: release.yml build cả hai app, Studio dùng kênh `studio` (`studio.yml`, `autoUpdater.channel`) trên CÙNG Release ở circlevault-releases;

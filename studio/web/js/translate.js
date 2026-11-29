@@ -1377,10 +1377,26 @@ async function renderProject() {
     <div id="vhHead"></div>
     <section class="vd-pane" data-pane="rows" ${T.ptab === 'rows' ? '' : 'hidden'}>
       <div class="vd-filter">
-        ${[['all', 'Tất cả'], ['todo', 'Chưa dịch'], ['bad', 'Mất mã'], ['edited', 'Đã sửa tay'], ['skip', 'Không dịch']]
+        ${[['all', 'Tất cả'], ['todo', 'Chưa dịch'], ['ref', 'Có bản cộng đồng'], ['bad', 'Mất mã'], ['edited', 'Đã sửa tay'], ['skip', 'Không dịch']]
           .map(([k, n]) => `<button type="button" class="vd-chip${T.gq.filter === k ? ' on' : ''}" data-f="${k}">${n}</button>`).join('')}
         <input type="search" id="vhQ" placeholder="Tìm trong câu gốc hoặc bản dịch…" value="${esc(T.gq.q)}" aria-label="Tìm câu">
         <span class="hint" id="vhStat"></span>
+      </div>
+      <div class="vd-tbar">
+        <button class="btn sm plain" type="button" id="vdRefFind" title="Mở Google / diễn đàn Việt hóa để tìm bản dịch có sẵn của game này">Tìm bản dịch cộng đồng</button>
+        <button class="btn sm plain" type="button" id="vdRefOpen" aria-expanded="false">Nhập bản dịch tham khảo…</button>
+        <button class="btn sm yellow" type="button" id="vdRefAll" hidden></button>
+        <span class="vd-tbar-gap"></span>
+        <a class="btn sm plain" id="vdSheetOut" href="/api/translate/games/${g.id}/sheet" download>Xuất file để tự điền (.csv)</a>
+        <button class="btn sm plain" type="button" id="vdSheetIn">Nhập file đã điền…</button>
+        <input type="file" id="vdSheetFile" accept=".csv,.tsv,.txt" hidden>
+      </div>
+      <div class="vd-refbar" id="vdRefBar" hidden>
+        <p class="hint">Chọn bản Việt hóa bạn đã tải về (file .zip, thư mục, hoặc file dịch: XUnity .txt, .po/.mo, CSV, JSON, .locres, .pak Unreal). App chỉ <b>ghép làm tham khảo</b> – câu nào hợp thì bấm “Dùng” (hoặc dùng tất cả). AI cũng đọc bản này làm ngữ cảnh khi dịch câu còn thiếu.</p>
+        <div class="paste-row"><input id="vdRefPath" placeholder="Đường dẫn file / thư mục bản Việt hóa" aria-label="Đường dẫn bản dịch tham khảo">
+          ${desk && desk.pickFile ? '<button class="btn sm plain" type="button" id="vdRefPickF">Chọn file…</button><button class="btn sm plain" type="button" id="vdRefPickD">Chọn thư mục…</button>' : ''}
+          <button class="btn sm yellow" type="button" id="vdRefGo">Đọc &amp; ghép</button></div>
+        <div class="hint" id="vdRefInfo"></div>
       </div>
       <div class="vd-work">
         <div class="vd-list" id="vdList"><div id="vhRows"></div><div class="vd-pager" id="vhPager"></div></div>
@@ -1477,6 +1493,7 @@ async function renderProject() {
   let qt = 0;
   $('#vhQ').addEventListener('input', e => { clearTimeout(qt); qt = setTimeout(() => { T.gq.q = e.target.value; T.gq.offset = 0; loadRows(); }, 300); });
   $('#vdList').addEventListener('keydown', rowKeys);
+  bindRefs(g);
   paintHead(g);
   paintClaude();
   loadFonts(true);
@@ -1621,8 +1638,18 @@ function rowState(r) {
   if (r.skip) return ['skip', 'Bỏ qua'];
   if (r.bad) return ['bad', 'Mất mã'];
   if (r.vi == null) return ['todo', 'Chưa'];
-  if (r.edited) return ['ed', 'Đã sửa'];
-  return ['ok', 'Xong'];
+  if (r.edited) return [r.from_ref ? 'ref' : 'ed', r.from_ref ? 'Bản cộng đồng' : 'Đã sửa'];
+  return ['ok', 'AI'];
+}
+const aiOf = r => r.ai != null ? r.ai : (r.edited ? null : r.vi);
+
+function aiCell(r) {
+  if (r.skip) return '<span class="hint">— giữ chữ gốc —</span>';
+  const ai = aiOf(r);
+  return `${ai ? `<div class="vd-ai">${hlCodes(ai)}</div>` : '<div class="hint">Chưa dịch</div>'}
+    ${ai ? `<span class="vd-by">${esc(r.ai_by || 'bản dịch trước')}</span>` : ''}
+    ${r.ref && r.ref !== r.vi ? `<div class="vd-ref"><span class="vd-by">Cộng đồng</span><span>${hlCodes(r.ref)}</span>
+      <button type="button" class="vd-use" data-useref="${r.i}">Dùng</button></div>` : ''}`;
 }
 
 async function loadRows() {
@@ -1634,12 +1661,16 @@ async function loadRows() {
   catch (e) { el.innerHTML = `<div class="notice box err">${esc(e.message)}</div>`; return; }
   T.rows = Object.fromEntries(d.rows.map(r => [r.i, r]));
   T.longs = d.rows.filter(r => r.vi && r.t.length < 40 && r.vi.length > r.t.length * 1.6 + 4).length;
+  const eng = engineName(T.settings);
   el.innerHTML = d.rows.length ? `<div role="table" aria-label="Các câu của game">
-    <div class="vd-r vd-rh" role="row"><span role="columnheader">#</span><span role="columnheader">Gốc</span><span role="columnheader">Tiếng Việt</span><span role="columnheader">Trạng thái</span></div>
-    ${d.rows.map(r => { const [c, lbl] = rowState(r); return `<div class="vd-r ${c === 'skip' ? 'skip' : ''}${T.sel === r.i ? ' sel' : ''}" role="row" data-row="${r.i}">
+    <div class="vd-r vd-rh" role="row"><span role="columnheader">#</span><span role="columnheader">Câu gốc</span>
+      <span role="columnheader">AI dịch <span class="vd-by">· mỗi câu ghi mô hình đã dịch · đang chọn: ${esc(eng)}</span></span><span role="columnheader">Sửa chữa</span><span role="columnheader">Dùng bản</span></div>
+    ${d.rows.map(r => { const [c, lbl] = rowState(r), ai = aiOf(r); return `<div class="vd-r ${c === 'skip' ? 'skip' : ''}${T.sel === r.i ? ' sel' : ''}" role="row" data-row="${r.i}">
       <span class="vd-n" role="cell">${r.i + 1}</span>
       <div class="vd-src" role="cell"><span class="vd-meta2">${KIND[r.kind] || esc(r.kind)}${r.who ? ' · ' + esc(r.who) : ''}</span>${hlCodes(r.t)}</div>
-      <div role="cell"><textarea rows="${Math.min(6, Math.max(1, Math.ceil((r.vi || r.t).length / 52)))}" data-i="${r.i}" aria-label="Bản dịch câu ${r.i + 1}" placeholder="${r.skip ? 'Giữ nguyên chữ gốc' : 'Chưa dịch'}">${esc(r.vi || '')}</textarea></div>
+      <div class="vd-aic" role="cell">${aiCell(r)}</div>
+      <div role="cell"><textarea rows="${Math.min(6, Math.max(1, Math.ceil(((r.edited ? r.vi : ai) || r.t).length / 44)))}" data-i="${r.i}" aria-label="Sửa bản dịch câu ${r.i + 1}"
+        placeholder="${r.skip ? 'Giữ nguyên chữ gốc' : ai ? 'Dùng bản AI – gõ để sửa' : 'Gõ bản dịch'}">${esc(r.edited ? r.vi || '' : '')}</textarea></div>
       <span class="vd-st ${c}" role="cell">${lbl}</span></div>`; }).join('')}</div>`
     : '<div class="vd-empty">Không có câu nào khớp bộ lọc.</div>';
   el.querySelectorAll('textarea').forEach(ta => {
@@ -1647,29 +1678,93 @@ async function loadRows() {
     ta.addEventListener('focus', () => selectRow(+ta.dataset.i));
     ta.addEventListener('blur', () => saveRow(ta));
   });
-  el.querySelectorAll('[data-row]').forEach(row => row.addEventListener('click', e => { if (!e.target.closest('textarea')) selectRow(+row.dataset.row, true); }));
+  el.querySelectorAll('[data-row]').forEach(row => row.addEventListener('click', e => { if (!e.target.closest('textarea,button')) selectRow(+row.dataset.row, true); }));
+  el.querySelectorAll('[data-useref]').forEach(b => b.addEventListener('click', () => useRefs([+b.dataset.useref])));
   const pages = Math.ceil(d.matched / 100), cur = Math.floor(offset / 100) + 1;
   $('#vhPager').innerHTML = pages > 1 ? `<span>${d.matched.toLocaleString('vi-VN')} câu · trang ${cur}/${pages}</span>
     <div class="btn-row"><button class="btn sm plain" type="button" data-p="-1" ${cur === 1 ? 'disabled' : ''}>← Trước</button>
     <button class="btn sm plain" type="button" data-p="1" ${cur === pages ? 'disabled' : ''}>Sau →</button></div>` : `<span>${d.matched.toLocaleString('vi-VN')} câu</span>`;
   $('#vhPager').querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', () => { T.gq.offset = Math.max(0, offset + (+b.dataset.p) * 100); loadRows(); $('#vdList').scrollTop = 0; }));
   if (T.gstate) paintHead({...T.gstate, ...d, estimate: T.gstate.estimate});
+  paintRefAll(d);
   if (T.sel != null && T.rows[T.sel]) paintInsp(T.rows[T.sel]);
   else if (d.rows.length && T.sel == null) selectRow(d.rows[0].i);
 }
 
+/* cột Sửa chữa: gõ = bản sửa tay; xóa trắng = quay về bản AI */
 async function saveRow(ta) {
   if (ta.value === ta.dataset.orig) return true;
-  const i = +ta.dataset.i;
+  const i = +ta.dataset.i, v = ta.value.trim();
   try {
-    await api(`/api/translate/games/${T.gp}/items`, {method: 'PUT', body: [{i, vi: ta.value}]});
+    await api(`/api/translate/games/${T.gp}/items`, {method: 'PUT', body: [v ? {i, vi: ta.value} : {i, reset: true}]});
     ta.dataset.orig = ta.value;
-    if (T.rows[i]) Object.assign(T.rows[i], {vi: ta.value, edited: true, bad: false});
+    const r = T.rows[i];
+    if (r) Object.assign(r, v ? {vi: ta.value, edited: true, bad: false, from_ref: r.ref === ta.value} : {vi: aiOf({...r, edited: false}) ?? r.ai ?? null, edited: false, bad: false, from_ref: false});
     const row = ta.closest('.vd-r'), st = row && row.querySelector('.vd-st');
-    if (st) { st.className = 'vd-st ed'; st.textContent = 'Đã sửa'; }
-    if (T.sel === i) paintInsp(T.rows[i]);
+    if (st && r) { const [c, lbl] = rowState(r); st.className = 'vd-st ' + c; st.textContent = lbl; }
+    if (T.sel === i && r) paintInsp(r);
     return true;
   } catch (err) { toast(err.message, 'err'); return false; }
+}
+
+async function useRefs(ids) {
+  try {
+    const r = await api(`/api/translate/games/${T.gp}/reference/accept`, {method: 'POST', body: ids ? {ids} : {}});
+    toast(`Đã dùng ${r.accepted.toLocaleString('vi-VN')} câu của bản cộng đồng${r.bad_codes ? ` (${r.bad_codes} câu thiếu mã game – xem lại ở “Mất mã”)` : ''}.`);
+    loadRows();
+  } catch (err) { toast(err.message, 'err'); }
+}
+
+function paintRefAll(d) {
+  const b = $('#vdRefAll');
+  if (!b) return;
+  const n = (d && d.refs_new) || 0;
+  b.hidden = !n;
+  b.textContent = `Dùng ${n.toLocaleString('vi-VN')} câu của bản cộng đồng`;
+  const info = $('#vdRefInfo'), rs = d && d.refsrc;
+  if (info && rs) info.innerHTML = `Đã đọc ${rs.nfiles} file (${rs.pairs.toLocaleString('vi-VN')} câu dịch) từ <code>${esc(rs.path)}</code> – khớp <b>${rs.matched.toLocaleString('vi-VN')}</b> câu của game.
+    <button type="button" class="btn sm plain" id="vdRefClear">Bỏ bản tham khảo</button>`;
+  $('#vdRefClear')?.addEventListener('click', async () => {
+    try { await api(`/api/translate/games/${T.gp}/reference`, {method: 'DELETE'}); toast('Đã bỏ bản tham khảo.'); info.innerHTML = ''; loadRows(); } catch (err) { toast(err.message, 'err'); }
+  });
+}
+
+function bindRefs(g) {
+  const bar = $('#vdRefBar');
+  $('#vdRefFind').addEventListener('click', () => {
+    const name = g.name.replace(/[_-]+/g, ' ');
+    window.open('https://www.google.com/search?q=' + encodeURIComponent(`"${name}" Việt hóa`), '_blank');
+    window.open('https://forum.theredteam.vn/search/?q=' + encodeURIComponent(name) + '&o=relevance', '_blank');
+    toast('Đã mở trang tìm trên trình duyệt. Tải bản Việt hóa về rồi bấm “Nhập bản dịch tham khảo…”.');
+    bar.hidden = false; $('#vdRefOpen').setAttribute('aria-expanded', 'true');
+  });
+  $('#vdRefOpen').addEventListener('click', e => { bar.hidden = !bar.hidden; e.currentTarget.setAttribute('aria-expanded', String(!bar.hidden)); });
+  $('#vdRefPickF')?.addEventListener('click', async () => { const f = await desk.pickFile('Chọn bản Việt hóa (.zip / file dịch)', ['zip', 'txt', 'po', 'mo', 'csv', 'tsv', 'json', 'locres', 'pak']); if (f) $('#vdRefPath').value = f; });
+  $('#vdRefPickD')?.addEventListener('click', async () => { const f = await desk.pickFolder('Chọn thư mục bản Việt hóa'); if (f) $('#vdRefPath').value = f; });
+  $('#vdRefGo').addEventListener('click', async e => {
+    const path = $('#vdRefPath').value.trim();
+    if (!path) { toast('Chọn file hoặc thư mục bản Việt hóa trước.', 'err'); return; }
+    const b = e.currentTarget; b.disabled = true; b.textContent = 'Đang đọc…';
+    try {
+      const r = await api(`/api/translate/games/${T.gp}/reference`, {method: 'POST', body: {path}});
+      toast(`Khớp ${r.matched.toLocaleString('vi-VN')} câu với bản cộng đồng. Xem ở cột AI dịch → “Cộng đồng”, bấm Dùng.`);
+      T.gq.filter = 'ref'; T.gq.offset = 0;
+      document.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('on', x.dataset.f === 'ref'));
+      loadRows();
+    } catch (err) { toast(err.message, 'err'); }
+    finally { b.disabled = false; b.textContent = 'Đọc & ghép'; }
+  });
+  $('#vdRefAll').addEventListener('click', () => useRefs(null));
+  $('#vdSheetIn').addEventListener('click', () => $('#vdSheetFile').click());
+  $('#vdSheetFile').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    try {
+      const r = await api(`/api/translate/games/${T.gp}/sheet`, {method: 'POST', body: {text: await f.text()}});
+      toast(`Đã nhập ${r.imported.toLocaleString('vi-VN')} câu từ file${r.skipped ? ` (bỏ ${r.skipped} dòng không khớp)` : ''}${r.bad_codes ? ` · ${r.bad_codes} câu thiếu mã game` : ''}.`);
+      loadRows();
+    } catch (err) { toast(err.message, 'err'); }
+  });
 }
 
 function selectRow(i, focus) {

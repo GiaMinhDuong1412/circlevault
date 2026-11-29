@@ -4,11 +4,14 @@
     {
       "id": "2026-11-29-heaps",
       "date": "2026-11-29",
-      "title": "Việt Hóa Studio: Việt hóa game Heaps (Dead Cells…)",
+      "title": "Việt Hóa Studio: bảng dịch mới, bản dịch cộng đồng, file tự điền, Dead Cells",
       "items": [
         "Dead Cells và game làm bằng Heaps / HashLink trước đây bị nhận nhầm là Unreal nên không tìm thấy chữ. Giờ app đọc được file ngôn ngữ trong res.pak.",
         "Áp dụng: app tạo file res1.pak (hoặc số kế tiếp) chứa bản tiếng Việt ghi vào chỗ một ngôn ngữ có sẵn (chọn ở tab Font & đưa vào game), không sửa res.pak gốc. Trong game chọn đúng ngôn ngữ đó.",
-        "Sửa lỗi không cuộn được trang dự án game (tab Font & đưa vào game, Bối cảnh, bảng câu dài)."
+        "Sửa lỗi không cuộn được trang dự án game (tab Font & đưa vào game, Bối cảnh, bảng câu dài).",
+        "Bảng câu mới 3 cột: Câu gốc | AI dịch (ghi rõ mô hình đã dịch: Claude Haiku, Google, mô hình trên máy…) | Sửa chữa. Xóa trắng ô sửa = quay lại bản AI.",
+        "Bản dịch cộng đồng: nút “Tìm bản dịch cộng đồng” mở Google + diễn đàn Việt hóa; tải về rồi “Nhập bản dịch tham khảo…” (.zip, thư mục, XUnity, .po/.mo, CSV, JSON, .locres, .pak). App chỉ ghép làm tham khảo – bấm Dùng mới áp dụng; AI cũng đọc bản này làm ngữ cảnh.",
+        "Xuất file .csv để tự điền bản dịch (mở bằng Excel / Google Sheets) rồi nhập lại."
       ]
     },
     {

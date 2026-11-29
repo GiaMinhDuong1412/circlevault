@@ -32,7 +32,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
-from . import applog, config, fontcheck, heapsgame, langscan, translate, unitygame, unityload, unreal, xunity
+from . import applog, config, fontcheck, heapsgame, langscan, refs, translate, unitygame, unityload, unreal, xunity
 
 router = APIRouter(prefix="/api/translate/games", dependencies=[Depends(translate._local_only)])
 GAMES = config.DATA / "translate" / "games"
@@ -961,6 +961,8 @@ def _summary(p: dict) -> dict:
                        if p["engine"] == "xunity" else None), "seen_at": p.get("seen_at"),
             "method": _method(p), "applied_method": p.get("applied_method") or ("files" if p.get("applied") else None),
             "xu_font": p["opts"].get("xu_font") or "fallback",
+            "refs": sum(1 for it in items if it.get("ref")), "refs_new": sum(1 for it in items if it.get("ref") and it.get("ref") != it.get("vi")),
+            "refsrc": p.get("refsrc"),
             "heaps": ({"langs": (p.get("heaps") or {}).get("langs") or [], "slot": p["opts"].get("heaps_slot")}
                       if p["engine"] == "heaps" else None)}
 
@@ -1226,6 +1228,8 @@ def get_project(pid: str, offset: int = 0, limit: int = 100, q: str = "", filter
             continue
         if filter == "edited" and not it.get("edited"):
             continue
+        if filter == "ref" and not (it.get("ref") and it.get("ref") != it.get("vi")):
+            continue
         if ql and ql not in it["t"].lower() and ql not in (it.get("vi") or "").lower():
             continue
         rows.append({"i": i, **it})
@@ -1235,7 +1239,8 @@ def get_project(pid: str, offset: int = 0, limit: int = 100, q: str = "", filter
 
 class EditIn(BaseModel):
     i: int
-    vi: str
+    vi: str = ""
+    reset: bool = False          # xóa bản sửa tay → dùng lại bản AI dịch
 
 
 @router.put("/{pid}/items")
@@ -1245,11 +1250,161 @@ def edit_items(pid: str, body: list[EditIn]):
         for e in body:
             if 0 <= e.i < len(p["items"]):
                 it = p["items"][e.i]
-                it["vi"] = e.vi[:5000]
-                it["edited"] = True
+                if e.reset or not e.vi.strip():
+                    it["vi"] = it.get("ai") if it.get("edited") or e.reset else it.get("vi")
+                    it["edited"] = False
+                    it.pop("from_ref", None)
+                else:
+                    it["vi"] = e.vi[:5000]
+                    it["edited"] = True
+                    if it.get("vi") != it.get("ref"):
+                        it.pop("from_ref", None)
                 it.pop("bad", None)
         _save(p)
     return {"ok": True}
+
+
+# ------------------------------------------------------------------ bản dịch tham khảo (cộng đồng) + file để người dùng tự điền
+class RefIn(BaseModel):
+    path: str                        # file / thư mục / .zip bản Việt hóa người dùng đã tải về
+
+
+@router.post("/{pid}/reference")
+def load_reference(pid: str, body: RefIn):
+    """Đọc bản dịch cộng đồng → mỗi câu khớp được có `ref`. KHÔNG áp dụng: người dùng xem rồi bấm Dùng."""
+    try:
+        ref = refs.collect(body.path)
+    except refs.RefError as e:
+        raise HTTPException(400, str(e))
+    if not ref["by_text"] and not ref["by_key"]:
+        raise HTTPException(400, "Không đọc được câu dịch tiếng Việt nào trong đó. Hỗ trợ: XUnity (.txt gốc=dịch), .po/.mo, CSV/TSV, JSON, "
+                                 ".locres, .pak Unreal, hoặc .zip chứa các file này.")
+    with _lock:
+        p = _load(pid)
+        n = refs.match(p["items"], ref)
+        p["refsrc"] = {"path": body.path, "files": ref["files"][:50], "nfiles": len(ref["files"]),
+                       "pairs": len(ref["by_text"]) + len(ref["by_key"]), "matched": n, "at": time.time()}
+        _save(p)
+    return {**_summary(p), "matched": n, "pairs": p["refsrc"]["pairs"]}
+
+
+class RefAccept(BaseModel):
+    ids: list[int] | None = None     # các câu cụ thể; không có = mọi câu có bản cộng đồng mà chưa sửa tay
+    overwrite: bool = False          # ghi đè cả câu đã sửa tay
+
+
+@router.post("/{pid}/reference/accept")
+def accept_reference(pid: str, body: RefAccept):
+    with _lock:
+        p = _load(pid)
+        kind = kind_of(p)
+        n = bad = 0
+        want = set(body.ids) if body.ids is not None else None
+        for i, it in enumerate(p["items"]):
+            if not it.get("ref") or (want is not None and i not in want):
+                continue
+            if want is None and it.get("edited") and not body.overwrite:
+                continue
+            it["vi"], it["edited"], it["from_ref"] = it["ref"], True, True
+            _, codes = protect(it["t"], kind)
+            if codes and any(c not in it["ref"] for c in codes):
+                it["bad"] = True
+                bad += 1
+            else:
+                it.pop("bad", None)
+            n += 1
+        _save(p)
+    return {**_summary(p), "accepted": n, "bad_codes": bad}
+
+
+@router.delete("/{pid}/reference")
+def clear_reference(pid: str):
+    with _lock:
+        p = _load(pid)
+        for it in p["items"]:
+            it.pop("ref", None)
+        p.pop("refsrc", None)
+        _save(p)
+    return _summary(p)
+
+
+SHEET_COLS = ["id", "ngu_canh", "nguoi_noi", "cau_goc", "ai_dich", "mo_hinh", "ban_cong_dong", "ban_dich_cua_ban"]
+
+
+@router.get("/{pid}/sheet")
+def export_sheet(pid: str, only: str = "all"):
+    """File CSV (mở bằng Excel / Google Sheets) để người dùng tự điền cột ban_dich_cua_ban rồi nhập lại."""
+    import csv
+    import io
+    from fastapi.responses import Response
+    p = _load(pid)
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(SHEET_COLS)
+    for i, it in enumerate(p["items"]):
+        if it.get("skip") or (only == "todo" and it.get("vi") is not None and it.get("edited")):
+            continue
+        ai = it.get("ai") if it.get("ai") is not None else (None if it.get("edited") else it.get("vi"))
+        w.writerow([i + 1, it.get("ctx") or "", it.get("who") or "", it["t"], ai or "", it.get("ai_by") or "",
+                    it.get("ref") or "", it.get("vi") if it.get("edited") else ""])
+    name = re.sub(r'[^\w\- ]+', "", p["name"]).strip() or "game"
+    return Response("\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{name} - ban dich.csv"'})
+
+
+class SheetIn(BaseModel):
+    text: str
+
+
+@router.post("/{pid}/sheet")
+def import_sheet(pid: str, body: SheetIn):
+    """Nhập lại file CSV đã điền: cột ban_dich_cua_ban (hoặc cột cuối) → bản sửa tay. Kiểm câu gốc để không lệch dòng."""
+    import csv
+    import io
+    text = body.text.lstrip("\ufeff")
+    try:
+        dialect = csv.Sniffer().sniff(text[:4096], delimiters=",;\t")
+    except csv.Error:
+        dialect = csv.excel
+    rows = list(csv.reader(io.StringIO(text), dialect))
+    if not rows or "id" not in [h.strip().lower() for h in rows[0]]:
+        raise HTTPException(400, "Không phải file xuất từ app (thiếu cột id). Xuất file mới rồi điền vào cột ban_dich_cua_ban.")
+    head = [h.strip().lower() for h in rows[0]]
+    ci, cs = head.index("id"), (head.index("cau_goc") if "cau_goc" in head else None)
+    cv = head.index("ban_dich_cua_ban") if "ban_dich_cua_ban" in head else len(head) - 1
+    n = moved = skipped = bad = 0
+    with _lock:
+        p = _load(pid)
+        kind = kind_of(p)
+        by_t = {it["t"]: k for k, it in enumerate(p["items"])}
+        for r in rows[1:]:
+            if len(r) <= cv or not r[cv].strip():
+                continue
+            try:
+                i = int(r[ci]) - 1
+            except ValueError:
+                skipped += 1
+                continue
+            if cs is not None and len(r) > cs and not (0 <= i < len(p["items"]) and p["items"][i]["t"] == r[cs]):
+                i = by_t.get(r[cs], -1)          # dòng bị xếp lại / xóa bớt trong Excel: tìm theo câu gốc
+                moved += 1
+            if not 0 <= i < len(p["items"]):
+                skipped += 1
+                continue
+            it = p["items"][i]
+            vi = r[cv].strip()
+            if vi == it.get("vi") and it.get("edited"):
+                continue
+            it["vi"], it["edited"] = vi[:5000], True
+            _, codes = protect(it["t"], kind)
+            if codes and any(c not in vi for c in codes):
+                it["bad"] = True
+                bad += 1
+            else:
+                it.pop("bad", None)
+            n += 1
+        _save(p)
+    return {**_summary(p), "imported": n, "skipped": skipped, "bad_codes": bad}
 
 
 class SuggestIn(BaseModel):
@@ -1569,6 +1724,7 @@ def import_translation(pid: str, body: ImportIn):
                 _, codes = protect(it["t"], kind)
                 it["vi"] = vi
                 it["edited"] = False
+                it["ai"], it["ai_by"] = vi, "Claude chat"
                 if codes and any(c not in vi for c in codes):
                     it["bad"] = True
                     bad += 1
@@ -2592,6 +2748,7 @@ class Worker:
         if p.get("lang"):
             s = {**s, "source": TR_LANG.get(p["lang"], "auto")}
         kind = kind_of(p)
+        label = translate.engine_label(s)
         todo = [i for i, it in enumerate(p["items"]) if it.get("vi") is None and not it.get("skip")]
         for k in range(0, len(todo), BATCH):
             if pid in self._stop:
@@ -2606,7 +2763,8 @@ class Worker:
                     t0 = time.time()
                     res = translate.translate_texts([x[0] for x in prot], s2, kind="gamefile", context=ctx,
                                                     who=[it.get("who") or "" for it in src],
-                                                    notes=[(it.get("ctx") or "")[:60] for it in src])
+                                                    notes=[((it.get("ctx") or "")[:60] + (f" · bản Việt hóa cộng đồng (tham khảo): {it['ref'][:160]}"
+                                                            if it.get("ref") else "")).strip(" ·") for it in src])
                     if time.time() - t0 >= 60:
                         applog.slow(f"Việt hóa game: dịch 1 lô {len(src)} câu ({s2.get('engine', '?')})", time.time() - t0, kind="job",
                                     chars=sum(len(it["t"]) for it in src))
@@ -2639,6 +2797,7 @@ class Worker:
                     else:
                         it["vi"] = back if back is not None else ""
                         it.pop("bad", None)
+                    it["ai"], it["ai_by"] = it["vi"], label   # cột "AI dịch" – bản sửa tay nằm ở vi + edited
                 _save(p)
         _status(pid, "idle")
 
