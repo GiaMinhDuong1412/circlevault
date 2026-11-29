@@ -75,7 +75,7 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: |
           python tools/dong_goi_app.py --studio --ra studio/res --khong-python
-          cp -r desktop/res/python studio/res/python
+          rm -rf studio/res/python && cp -r desktop/res/python studio/res/python
           cd studio
           npm version "0.0.${GITHUB_RUN_NUMBER}" --no-git-tag-version --allow-same-version
           npm install --no-audit --no-fund
